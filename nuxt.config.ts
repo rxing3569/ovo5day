@@ -36,7 +36,7 @@ export default defineNuxtConfig({
   },
   nitro: {
     prerender: {
-      routes: ["/", "/date/1", "/date/feedback", "/wallpaper"],
+      routes: ["/", "/date/1", "/date/feedback", "/wallpaper", "/park"],
     },
   },
 });

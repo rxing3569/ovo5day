@@ -225,12 +225,13 @@ const accessGrantedStorageKey = "fiveDay.accessGranted";
 const accessAnswerHash = "9cc45047d8710a4e801842963ef27e37";
 const runtimeConfig = useRuntimeConfig();
 const route = useRoute();
+const isPark = computed(() => /^\/park\/?$/.test(route.path));
 const isWallpaperPage = computed(() => route.path === "/wallpaper");
 const isFeedbackPage = computed(
   () => route.path.replace(/\/$/, "") === "/date/feedback",
 );
 const isStandalonePage = computed(
-  () => isWallpaperPage.value || isFeedbackPage.value,
+  () => isPark.value || isWallpaperPage.value || isFeedbackPage.value,
 );
 
 const orbitText =
@@ -735,13 +736,13 @@ onMounted(() => {
   previousBodyOverflow = document.body.style.overflow;
   isAccessGranted.value =
     sessionStorage.getItem(accessGrantedStorageKey) === "1";
-  if (!isAccessGranted.value) {
+  if (!isPark.value && !isAccessGranted.value) {
     document.body.style.overflow = "hidden";
     nextTick(() => accessInput.value?.focus());
   }
   savedDateInvitation.value = readSavedDateInvitation();
   if (musicPlayer.value) musicPlayer.value.volume = 0.35;
-  if (!isWallpaperPage.value && easterView.value) {
+  if (!isPark.value && !isWallpaperPage.value && easterView.value) {
     previousBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     nextTick(() =>
@@ -768,6 +769,9 @@ onMounted(() => {
   window.addEventListener("load", requestSync);
   desktopQuery.addEventListener("change", requestSync);
   requestSync();
+});
+watch(isPark, (park) => {
+  document.body.style.overflow = park || isAccessGranted.value ? previousBodyOverflow : "hidden";
 });
 watch(isStandalonePage, async (isStandalone) => {
   if (!import.meta.client) return;
@@ -802,7 +806,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="!isAccessGranted" class="access-gate" role="presentation">
+    <div v-if="!isAccessGranted && !isPark" class="access-gate" role="presentation">
       <section
         class="access-gate__dialog"
         :class="{ 'is-shaking': isAccessShaking }"
@@ -842,7 +846,8 @@ onBeforeUnmount(() => {
       </section>
     </div>
   </Teleport>
-  <WallpaperPage v-if="isWallpaperPage" />
+  <LazyParkPage v-if="isPark" />
+  <WallpaperPage v-else-if="isWallpaperPage" />
   <DateFeedbackPage v-else-if="isFeedbackPage" />
   <template v-else>
     <div class="site-canvas" :style="{ height: pageHeight }">
