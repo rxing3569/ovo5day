@@ -189,6 +189,7 @@ export function migrate(g: Game) {
   }
   if (v.v === 4 && v.levelRewards === undefined) v.levelRewards = 0;
   if (v.v === 4) {
+    v.unlimited ??= false;
     v.sideDone ??= 0;
     v.kitCredits ??= 0;
   }

@@ -216,7 +216,7 @@ test("每階十萬次抽樣", () => {
 test("體力離線恢復、餘秒、升級和速度上限", () => {
   const g = start(0);
   g.stamina = 0;
-  assert.equal(produce(g, 47), "體力不足");
+  assert.equal(produce(g, 47), "雞腿不足");
   settle(g, 59999);
   assert.equal(g.stamina, 0);
   settle(g, 60001);
@@ -409,4 +409,17 @@ test("九階上限與一般訂單自選獎勵", async () => {
   saved.cells[37] = item(0, 9, true, ++saved.seq);
   assert.equal(move(saved, 37, 47), "最高階");
   assert(valid(saved));
+});
+
+test("測試模式生成不耗體力，零體力仍可生成", () => {
+  const g = start();
+  g.unlimited = true;
+  for (const n of [100, 0]) {
+    g.stamina = n;
+    assert.equal(typeof produce(g, 47), "number");
+    assert.equal(g.stamina, n);
+  }
+  assert(migrate(g).unlimited);
+  g.unlimited = false;
+  assert.equal(produce(g, 47), "雞腿不足");
 });

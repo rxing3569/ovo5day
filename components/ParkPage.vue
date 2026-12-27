@@ -49,6 +49,8 @@ import {
 } from "~/utils/star";
 import { load, store, valid, migrate } from "~/utils/starSave";
 import {
+  Upload,
+  Download,
   Hammer,
   Ticket,
   Flower2,
@@ -129,7 +131,7 @@ const devFill = import.meta.dev
       const s = g.value;
       s.stamina = Math.max(s.stamina, limit(s));
       s.elapsed = 0;
-      commit("體力已恢復");
+      commit("雞腿已恢復");
     }
   : undefined;
 const devComplete = import.meta.dev
@@ -181,12 +183,12 @@ async function buy(fast: boolean) {
     !(await ask(
       fast
         ? "花 3 顆寶石加速售票亭 1 小時？最多累積 8 小時。"
-        : "花 20 顆寶石補充 100 支雞腿？超過上限的體力會保留。",
+        : "花 20 顆寶石補充 100 支雞腿？超過上限的雞腿會保留。",
     ))
   )
     return;
   tick();
-  if (spend(g.value, fast)) commit(fast ? "售票亭已加速" : "體力已補充");
+  if (spend(g.value, fast)) commit(fast ? "售票亭已加速" : "雞腿已補充");
 }
 const progress = computed(() => {
   const { stage, main } = g.value;
@@ -460,7 +462,7 @@ function down(e: PointerEvent, i: number) {
       pick(i);
     } else {
       sel.value = g.value.cells[i] ? i : -1;
-      tell(g.value.cells[i]?.p ? "合成器已選取，可移動或收納" : "");
+      tell(g.value.cells[i]?.p ? "拖曳到背包即可收納" : "");
     }
   }, 460);
 }
@@ -542,12 +544,12 @@ function pick(j: number, from = -1) {
     if (dest && source) sendPaper(source, dest, 0);
     const n = redeem(s, j);
     sel.value = -1;
-    commit((b.c === 42 ? "金幣" : "體力") + " +" + n);
+    commit((b.c === 42 ? "金幣" : "雞腿") + " +" + n);
     return;
   }
   if (b?.p) {
     const r = produce(s, j);
-    if (r === "體力不足") modal.value = "體力";
+    if (r === "雞腿不足") modal.value = "雞腿";
     else if (typeof r === "string") tell(r);
     else {
       if (b.c >= 40) sel.value = -1;
@@ -805,9 +807,17 @@ function download() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+const filePicker = ref<HTMLInputElement>();
+const switches = [
+  ["unlimited", "無限雞腿模式"],
+  ["motion", "動畫"],
+  ["tap", "點選移動"],
+  ["sound", "音效"],
+] as const;
 async function restore(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
   if (!f) return;
+  (e.target as HTMLInputElement).value = "";
   try {
     const s = migrate(JSON.parse(await f.text()));
     if (!valid(s)) throw Error();
@@ -959,10 +969,10 @@ function fly(source: number, dest: number) {
         >
           {{ g.level }}
         </button>
-        <button class="energy" @click="modal = '體力'" aria-label="體力">
+        <button class="energy" @click="modal = '雞腿'" aria-label="雞腿">
           <img :src="assetRoot + 'paper/bonus43-1.svg'" alt="" />{{
-            g.stamina
-          }}/{{ limit(g) }}
+            g.unlimited ? "∞" : g.stamina + "/" + limit(g)
+          }}
         </button>
         <span
           ><img :src="art('coins')" alt="金幣" />{{
@@ -996,7 +1006,7 @@ function fly(source: number, dest: number) {
           </div>
           <small>{{
             xpToast.up
-              ? "EXP +1　體力上限 +2"
+              ? "EXP +1　雞腿上限 +2"
               : "EXP　" + xpToast.to + " / " + xpToast.total
           }}</small>
         </div>
@@ -1160,7 +1170,6 @@ function fly(source: number, dest: number) {
                 }}
                 ›</small
               ></button
-            ><button @click="put">收納</button
             ><button v-if="!picked.p && picked.c < 40" @click="sell">
               出售
             </button></template
@@ -1471,7 +1480,7 @@ function fly(source: number, dest: number) {
           <template v-if="modal === '寶石與成就'">
             <p>持有 {{ g.gems }} 顆寶石</p>
             <button
-              :disabled="g.gems < 20 || g.stamina >= limit(g)"
+              :disabled="g.unlimited || g.gems < 20 || g.stamina >= limit(g)"
               @click="buy(false)"
             >
               20 ◆ 補充 100 支雞腿
@@ -1510,29 +1519,34 @@ function fly(source: number, dest: number) {
               </p>
             </div>
           </template>
-          <template v-if="modal === '體力'"
-            ><p>
-              {{ g.stamina }} / {{ limit(g) }} · 每 {{ interval(g) }} 秒恢復 1
-              點
+          <template v-if="modal === '雞腿'">
+            <p v-if="g.unlimited">
+              無限雞腿模式已開啟，生成物品不扣雞腿。可在設定中關閉。
             </p>
-            <p>
-              {{
-                g.stamina >= limit(g)
-                  ? "體力已滿"
-                  : "下一點還有 " +
-                    Math.ceil(interval(g) - g.elapsed / 1000) +
-                    " 秒"
-              }}
-            </p>
-            <button
-              class="primary"
-              :disabled="g.gems < 20 || g.stamina >= limit(g)"
-              @click="buy(false)"
-            >
-              20 寶石換 100 支雞腿
-            </button>
-            <p v-if="g.gems < 20">還差 {{ 20 - g.gems }} 顆寶石</p>
-            完成主線可獲得電池，點擊電池產出雞腿，再點擊雞腿補充體力。</template
+            <template v-else
+              ><p>
+                {{ g.stamina }} / {{ limit(g) }} · 每 {{ interval(g) }} 秒恢復 1
+                點
+              </p>
+              <p>
+                {{
+                  g.stamina >= limit(g)
+                    ? "雞腿已滿"
+                    : "下一點還有 " +
+                      Math.ceil(interval(g) - g.elapsed / 1000) +
+                      " 秒"
+                }}
+              </p>
+              <button
+                class="primary"
+                :disabled="g.unlimited || g.gems < 20 || g.stamina >= limit(g)"
+                @click="buy(false)"
+              >
+                20 寶石換 100 支雞腿
+              </button>
+              <p v-if="g.gems < 20">還差 {{ 20 - g.gems }} 顆寶石</p>
+              完成主線可獲得電池，點擊電池產出雞腿，再點擊棋盤上的雞腿即可領取。</template
+            ></template
           >
           <template v-if="modal === '故事'"
             ><button v-for="n in g.stage + 1" :key="n" @click="talk(n - 1)">
@@ -1559,28 +1573,58 @@ function fly(source: number, dest: number) {
             完成 {{ g.done }} 張訂單
 
             <p>
-              下級體力上限 {{ limit(g) + 2 }} · 目前每 {{ interval(g) }} 秒恢復
+              下級雞腿上限 {{ limit(g) + 2 }} · 目前每 {{ interval(g) }} 秒恢復
               1 點
             </p></template
           >
-          <template v-if="modal === '設定'"
-            ><p>SR 樂園 · 4.0　進度只保存在此瀏覽器</p>
-            <label><input type="checkbox" v-model="g.motion" />動畫</label
-            ><label><input type="checkbox" v-model="g.tap" />點選移動</label
-            ><label><input type="checkbox" v-model="g.sound" />音效</label
-            ><input type="range" v-model.number="g.volume" aria-label="音量" />
-            <button v-if="devComplete" @click="devComplete">
-              一鍵完成主線任務</button
-            ><button v-if="devFill" @click="devFill">恢復全部體力</button
-            ><button @click="download">匯出存檔</button
-            ><button @click="reset">重新開始</button
-            ><label
-              >匯入備份<input
+          <div v-if="modal === '設定'" class="preferences">
+            <div class="prefs-panel">
+              <button
+                v-for="[key, title] in switches"
+                :key="key"
+                type="button"
+                role="switch"
+                :aria-checked="g[key]"
+                :aria-label="title"
+                @click="
+                  g[key] = !g[key];
+                  save();
+                "
+              >
+                <img
+                  v-if="key === 'unlimited'"
+                  :src="assetRoot + 'paper/bonus43-1.svg'"
+                  alt=""
+                />{{ title }}<i aria-hidden="true"></i>
+              </button>
+              <label
+                >音量<input
+                  type="range"
+                  v-model.number="g.volume"
+                  aria-label="音量"
+                  @change="save"
+              /></label>
+            </div>
+            <div class="backup-actions">
+              <button @click="download"><Download />匯出存檔</button>
+              <button @click="filePicker?.click()"><Upload />匯入備份</button>
+              <input
+                ref="filePicker"
+                hidden
+                style="display: none"
                 type="file"
-                accept=".json"
-                @change="restore" /></label
-          ></template>
-          <br v-if="modal !== '背包'" /><button
+                accept=".json,application/json"
+                @change="restore"
+              />
+            </div>
+            <small>SR 樂園 · 進度儲存在此瀏覽器</small>
+            <div v-if="devComplete" class="dev-actions">
+              <button @click="devComplete">一鍵完成主線任務</button
+              ><button v-if="devFill" @click="devFill">恢復全部雞腿</button>
+            </div>
+            <button class="reset-game" @click="reset">重新開始</button>
+          </div>
+          <br v-if="modal !== '背包' && modal !== '設定'" /><button
             v-if="modal !== '背包'"
             class="primary"
             @click="close()"

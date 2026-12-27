@@ -1481,3 +1481,105 @@ nav .kit-get {
   margin: 0;
   width: 100%;
 }
+.prefs-panel {
+  padding: 0 14px;
+  border-radius: 18px;
+  background: #f6efdc;
+  color: #385f51;
+  box-shadow: inset 0 2px #e7ddc8;
+}
+.prefs-panel button,
+.prefs-panel label {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 6px;
+  min-height: 48px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed #d6cab4;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 700;
+}
+.prefs-panel label {
+  border: 0;
+}
+.prefs-panel img {
+  width: 28px;
+}
+.prefs-panel i {
+  margin-left: auto;
+  border-radius: 20px;
+  width: 50px;
+  background: #a29e93;
+  padding: 3px;
+  box-shadow: inset 0 2px #0002;
+  transition: background 0.18s;
+}
+.prefs-panel i:before {
+  content: "";
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: #fffdf5;
+  border-radius: 50%;
+  box-shadow: 0 2px 3px #49342140;
+  transition: transform 0.18s;
+}
+.prefs-panel [aria-checked="true"] i {
+  background: #428668;
+}
+.prefs-panel [aria-checked="true"] i:before {
+  transform: translateX(20px);
+}
+.prefs-panel input[type="range"] {
+  width: 65%;
+  padding: 0;
+  margin: 0 0 0 auto;
+}
+.backup-actions,
+.dev-actions {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+.backup-actions button,
+.dev-actions button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 0;
+  padding: 5px;
+  background: #e1f0e5;
+  color: #315f4e;
+  border: 2px solid white;
+  font-size: 15px;
+  font-weight: 700;
+}
+.backup-actions button:last-of-type {
+  background: #ffdf9d;
+  color: #73461f;
+}
+.backup-actions button svg {
+  color: inherit;
+  width: 20px;
+  margin: 0;
+}
+.preferences .reset-game {
+  display: block;
+  margin: 0 auto;
+  color: #a64d41;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  font-size: 14px;
+}
+.preferences small {
+  color: #756857;
+}

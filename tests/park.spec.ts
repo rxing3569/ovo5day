@@ -252,3 +252,25 @@ test("SR 樂園的設施進度和自選生成器", async ({ page: p }) => {
     2,
   );
 });
+test("無限雞腿開關跨重整生效，關閉後恢復扣除", async ({ page: p }) => {
+  await p.goto("http://127.0.0.1:3005/park/");
+  await p.getByText("開始修復").click();
+  const toggle = async () => {
+    await p.getByLabel("設定", { exact: true }).click();
+    await expect(p.getByRole("switch")).toHaveCount(4);
+    await p.getByRole("switch", { name: "無限雞腿模式" }).click();
+    await p.getByText("返回", { exact: true }).click();
+  };
+  await toggle();
+  await p.reload();
+  await expect(p.locator(".energy")).toHaveText("∞");
+  const gen = p.locator('[data-cell="47"]');
+  await gen.tap();
+  await expect(
+    p.getByRole("button", { name: "收納", exact: true }),
+  ).toHaveCount(0);
+  await toggle();
+  await expect(p.locator(".energy")).toHaveText("100/100");
+  await gen.tap();
+  await expect(p.locator(".energy")).toHaveText("99/100");
+});

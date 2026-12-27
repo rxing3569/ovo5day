@@ -206,6 +206,7 @@ export function start(now = Date.now(), seed = 123) {
       bonus(((Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296),
     ],
     stamina: 100,
+    unlimited: false,
     elapsed: 0,
     legacyFame: 0,
     capacity: 8,
@@ -295,7 +296,7 @@ export function produce(g: Game, i: number) {
     open = g.cells.flatMap((v, j) => (!v && !locked(g, j) ? [j] : []));
   if (!a?.p || locked(g, i)) return "無法產出";
   if (!open.length) return "棋盤已滿，請收進背包";
-  if (a.c < 40 && !g.stamina) return "體力不足";
+  if (a.c < 40 && !g.unlimited && !g.stamina) return "雞腿不足";
   const j = open[Math.floor(random(g) * open.length)];
   if (a.c >= 40) {
     const roll = random(g) * 100,
@@ -311,7 +312,7 @@ export function produce(g: Game, i: number) {
     if (a.uses === 0) g.cells[i] = null;
     return j;
   }
-  g.stamina--;
+  if (!g.unlimited) g.stamina--;
   const [chance, one, two] = odds[a.l - 1],
     rare = random(g) * 100 < chance,
     roll = random(g) * 100;
@@ -614,7 +615,9 @@ export function spend(g: Game, fast: boolean) {
   const n = fast ? 3 : 20;
   if (
     g.gems < n ||
-    (fast ? g.stage < 2 || g.seconds >= 28800 : g.stamina >= limit(g))
+    (fast
+      ? g.stage < 2 || g.seconds >= 28800
+      : g.unlimited || g.stamina >= limit(g))
   )
     return false;
   g.gems -= n;
