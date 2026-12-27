@@ -7,16 +7,23 @@
     "build": "nuxt build",
     "generate": "nuxt generate",
     "preview": "nuxt preview --port 3005",
-    "typecheck": "nuxt typecheck"
+    "typecheck": "nuxt typecheck",
+    "test": "tsx --test tests/*.test.ts",
+    "test:browser": "playwright test tests/park.spec.ts --output=.output/test-results"
   },
   "dependencies": {
+    "@panzoom/panzoom": "^4.6.2",
     "html-to-image": "^1.11.13",
     "js-md5": "^0.9.2",
+    "lucide-vue-next": "^1.0.0",
     "nuxt": "3.21.11",
     "vue": "^3.5.22",
     "vue-router": "^4.6.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vue-tsc": "^3.1.2"
   }

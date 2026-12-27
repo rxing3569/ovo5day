@@ -1,869 +1,1606 @@
 <script setup lang="ts">
-import { names, tutorial, basket, wall } from "~/data/park";
+import { portrait, building } from "~/utils/facility";
 import {
-  startFarm,
-  validFarm,
-  place,
-  pair,
-  transfer,
-  available,
-  price,
-  deliverFarm,
-} from "~/utils/farm";
-useHead({ title: "樂園小鎮｜兔子的胡蘿蔔農場" });
-const key = "park:farm:v2";
-const g = ref(startFarm()),
+  start,
+  syncOrders,
+  levelGift,
+  claimLevelRewards,
+  rewards,
+  claim,
+  spend,
+  limit,
+  interval,
+  xpNeed,
+  prizes,
+  redeem,
+  values,
+  size,
+  ends,
+  titles,
+  placeBlocks,
+  odds,
+  facilityKit,
+  kitOptions,
+  chooseKit,
+  chains,
+  code,
+  item,
+  nameOf,
+  same,
+  match,
+  weight,
+  produce,
+  move,
+  submit,
+  orderCards,
+  mergePairs,
+  repair,
+  locked,
+  need,
+  rate,
+  payout,
+  popularity,
+  free,
+  expand,
+  settle,
+  cost,
+  jobs,
+  type Item,
+} from "~/utils/star";
+import { load, store, valid, migrate } from "~/utils/starSave";
+import {
+  Hammer,
+  Ticket,
+  Flower2,
+  ChevronDown,
+  ChevronUp,
+  ArrowUpCircle,
+  Coins,
+  Star,
+  Settings,
+  Backpack,
+  Map as MapIcon,
+  BookOpen,
+  Mail,
+  ClipboardCheck,
+  Boxes,
+  Grid2x2,
+} from "lucide-vue-next";
+const assetRoot = useRuntimeConfig().app.baseURL;
+useHead({ title: "SR 樂園｜重拾歡笑" });
+
+const g = ref(start()),
   sel = ref(-1),
-  panel = ref(""),
-  hint = ref<number[]>([]),
+  modal = ref(""),
   msg = ref(""),
-  pop = ref(-1),
-  mood = ref(""),
-  offline = ref(false);
-const current = computed(() => g.value.cells[sel.value] || 0);
-const opened = computed(() => g.value.cells.filter((n) => n >= 0).length);
-const matches = (i: number) =>
-  pair(current.value, g.value.cells[i]) || hint.value.includes(i);
-const drag = ref<{ i: number; x: number; y: number; moved: boolean }>();
-let idle: number, flash: number;
-function wait() {
-  hint.value = [];
-  clearTimeout(idle);
-  idle = window.setTimeout(() => {
-    const c = g.value.cells;
-    for (const i of c.keys()) {
-      const j = c.findIndex((v, k) => k !== i && pair(c[i], v));
-      if (j >= 0) {
-        hint.value = [i, j];
-        break;
-      }
+  loaded = ref(false),
+  readonlyTab = ref(false),
+  chain = ref(0),
+  flash = ref(-1),
+  dialog = ref("");
+const picked = computed(() => g.value.cells[sel.value]);
+const abu = portrait(0);
+const xpToast = ref<{
+  id: number;
+  level: number;
+  up: boolean;
+  from: number;
+  to: number;
+  total: number;
+}>();
+let xpTimer: ReturnType<typeof setTimeout>;
+function showProgress(before: number, previous: number) {
+  const s = g.value,
+    up = s.level > before,
+    total = xpNeed(before);
+  xpToast.value = {
+    id: s.main,
+    level: s.level,
+    up,
+    from: previous,
+    to: up ? total : s.xp,
+    total,
+  };
+  clearTimeout(xpTimer);
+  xpTimer = setTimeout(
+    () => {
+      xpToast.value = undefined;
+    },
+    up ? 2300 : 1700,
+  );
+}
+const tips = [
+  "魔魔胡胡大門 · 合成兩支螺絲起子",
+  "點「完成」交付扳手。",
+  "完成主線訂單，修復樂園入口。",
+  "回合成頁點工具箱，產出新工具。",
+];
+const lines = [
+  "門架少了一把扳手。把兩支螺絲起子拖在一起，就能幫我修好它！",
+  "魔魔胡胡的大門打開了！下一站是青蘋果售票亭。",
+  "青蘋果售票亭開張了！第一張票送給你。",
+  "香蕉哥接通了電，整條街的路燈都亮了！",
+  "鴨梨廣場的噴泉開始跳舞了！",
+];
+const list = computed(() => g.value.bag);
+const art = (id: string) => assetRoot + "paper/ui-" + id + ".svg";
+const devFill = import.meta.dev
+  ? () => {
+      const s = g.value;
+      s.stamina = Math.max(s.stamina, limit(s));
+      s.elapsed = 0;
+      commit("體力已恢復");
     }
-  }, 5000);
-}
-onMounted(() => {
-  try {
-    const stored = JSON.parse(localStorage.getItem(key) || "null");
-    if (validFarm(stored)) g.value = stored;
-    else
-      g.value.motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    offline.value = true;
+  : undefined;
+const devComplete = import.meta.dev
+  ? () => {
+      const s = g.value,
+        o = s.orders[2];
+      if (!o.length)
+        return ask("目前沒有主線訂單，請到地圖確認修復進度。", false);
+      if (performance.now() - lastOrder < 400) return;
+      match(s, o).forEach((id, k) => {
+        if (!id) s.bag.push({ ...o[k], id: ++s.seq });
+      });
+      modal.value = "";
+      s.page = 1;
+      order(2, o);
+    }
+  : undefined;
+function collectAlbum(source: EventTarget | null, key = "book") {
+  const n = claim(g.value, key);
+  if (!n) return;
+  const dest = document.querySelector("header .gem img");
+  const src =
+    source instanceof Element
+      ? (source.querySelector("img.prize") ?? source.querySelector("img"))
+      : null;
+  if (src && dest && g.value.motion) {
+    for (let i = 0; i < Math.min(n, 10); i++)
+      sendPaper(src, dest, i * 75, true);
+    dest.animate(
+      [
+        { transform: "scale(1)" },
+        { transform: "scale(1.45)" },
+        { transform: "scale(1)" },
+      ],
+      { duration: 300, delay: 480 },
+    );
   }
-  wait();
+  commit("寶石 +" + n);
+}
+const unclaimed = computed(() =>
+  rewards(g.value).filter((a) => !a.key.startsWith("book:")),
+);
+function collectGems(key?: string) {
+  const n = claim(g.value, key ?? "achievements");
+  if (n) commit("寶石 +" + n);
+}
+async function buy(fast: boolean) {
+  if (
+    !(await ask(
+      fast
+        ? "花 3 顆寶石加速售票亭 1 小時？最多累積 8 小時。"
+        : "花 20 顆寶石補充 100 支雞腿？超過上限的體力會保留。",
+    ))
+  )
+    return;
+  tick();
+  if (spend(g.value, fast)) commit(fast ? "售票亭已加速" : "體力已補充");
+}
+const progress = computed(() => {
+  const { stage, main } = g.value;
+  if (stage === jobs.length) return "全部設施已開放";
+  const total = ends[stage + 1] - ends[stage],
+    done = main - ends[stage];
+  return done === total
+    ? "任務全數完成 · 可修復"
+    : "主線進度 " +
+        done +
+        "／" +
+        total +
+        " · 一般訂單 " +
+        (g.value.sideDone % 4) +
+        "/4";
 });
-onUnmounted(() => {
-  clearTimeout(idle);
-  clearTimeout(flash);
-});
-function save(i = -1, text = "", face = "") {
-  sel.value = -1;
-  msg.value = text;
-  mood.value = face;
-  pop.value = i;
-  clearTimeout(flash);
-  flash = window.setTimeout(() => {
-    pop.value = -1;
-    mood.value = "";
+const slots = computed(() => Array.from({ length: size }, (_, i) => i));
+let clock: number,
+  hide: number,
+  release: (() => void) | undefined,
+  ctx: AudioContext | undefined;
+let undo = ref<null | (() => void)>(null),
+  until = 0;
+function tell(t: string) {
+  msg.value = t;
+  clearTimeout(hide);
+  hide = window.setTimeout(() => {
     msg.value = "";
-  }, 1600);
-  wait();
-  try {
-    localStorage.setItem(key, JSON.stringify(g.value));
-    offline.value = false;
-  } catch {
-    offline.value = true;
+    flash.value = -1;
+  }, 2100);
+}
+function save() {
+  if (!loaded.value || readonlyTab.value) return;
+  g.value.rev++;
+  if (!store(g.value)) tell("儲存失敗，請匯出備份");
+}
+function commit(t = "", i = -1, n = 520) {
+  syncOrders(g.value);
+  if (t.startsWith("合成成功") || t.startsWith("交付成功"))
+    placeBlocks(g.value);
+  if (t.startsWith("合成成功")) resetHint();
+  else hint.value = [];
+  undo.value = null;
+  flash.value = i;
+  save();
+  tell(t);
+  if (g.value.sound && g.value.volume && window.AudioContext) {
+    ctx ??= new AudioContext();
+    const o = ctx.createOscillator(),
+      v = ctx.createGain();
+    o.frequency.value = n;
+    v.gain.value = g.value.volume * 0.001;
+    v.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.17);
+    o.connect(v).connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.18);
   }
 }
-function pick(i: number, from = -1) {
-  const j = from >= 0 ? from : sel.value,
-    c = g.value.cells,
-    n = c[i];
-  wait();
-  msg.value = "";
-  if (from < 0 && n === basket) {
-    const target = place(g.value);
-    save(target, target < 0 ? "棋盤滿了，請合成或放入背包" : "");
-    return;
+function tick() {
+  settle(g.value, Date.now());
+  if (Date.now() > until) undo.value = null;
+}
+function talk(k: number) {
+  dialog.value =
+    k < 5
+      ? lines[k]
+      : jobs[k - 1] +
+        " 已完成！" +
+        (jobs[k]
+          ? "下一站 · " + jobs[k]
+          : "全園開放，謝謝你讓樂園重新亮起來！");
+  modal.value = "回憶";
+}
+function conflict(e: StorageEvent) {
+  if (
+    e.key?.startsWith("starpark:v1") &&
+    e.newValue &&
+    loaded.value &&
+    JSON.parse(e.newValue).rev >= g.value.rev
+  )
+    readonlyTab.value = true;
+}
+function visibility() {
+  resetHint();
+  drag.value = null;
+  if (loaded.value && !readonlyTab.value) {
+    tick();
+    save();
   }
-  if (j >= 0 && j !== i && transfer(g.value, j, i, from >= 0)) {
-    save(i, n < 0 ? "開地成功！" : "", n < 0 ? "wow" : "");
-    return;
+}
+onMounted(async () => {
+  if (navigator.locks)
+    await new Promise<void>((resolve) => {
+      navigator.locks.request("starpark", { ifAvailable: true }, (lock) => {
+        readonlyTab.value = !lock;
+        resolve();
+        if (lock) return new Promise<void>((r) => (release = r));
+      });
+    });
+  const old = await load();
+  if (old) g.value = old;
+  else {
+    g.value = start(Date.now(), Math.floor(Math.random() * 4294967296));
+    g.value.motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
-  if (from >= 0) {
-    if (n < 0) msg.value = "需要相同階段的作物";
-    return;
+  loaded.value = true;
+  tick();
+  if (!g.value.intro) talk(0);
+  window.addEventListener("storage", conflict);
+  resetHint();
+  clock = window.setInterval(tick, 1000);
+  document.addEventListener("visibilitychange", visibility);
+  window.addEventListener("pagehide", visibility);
+  window.addEventListener("resize", cancel);
+  window.addEventListener("blur", cancel);
+});
+onBeforeUnmount(() => {
+  clearTimeout(xpTimer);
+  cancel();
+  visibility();
+  clearTimeout(waitHint);
+  clearTimeout(clearHint);
+  release?.();
+  window.removeEventListener("storage", conflict);
+  clearInterval(clock);
+  clearTimeout(hide);
+  ctx?.close();
+  document.removeEventListener("visibilitychange", visibility);
+  window.removeEventListener("pagehide", visibility);
+  window.removeEventListener("resize", cancel);
+  window.removeEventListener("blur", cancel);
+});
+function close(skip = false) {
+  if (afterRepair && modal.value === "回憶") {
+    finishRepair(afterRepair.before, afterRepair.previous);
+    afterRepair = undefined;
   }
-  sel.value = i === j || !n ? -1 : i;
+  if (!g.value.intro) g.value.intro = skip ? 5 : 1;
+  modal.value = "";
+  save();
+}
+function page(p: number) {
+  g.value.page = p;
+  modal.value = "";
+  save();
+}
+const category = ref(0);
+const target = ref<Item>();
+function locate(a: Item) {
+  target.value = a;
+  modal.value = "找素材";
+}
+function find() {
+  const a = target.value!;
+  const s = g.value;
+  let i = s.cells.findIndex((b, j) => b && !locked(s, j) && same(a, b));
+  if (i < 0 && s.bag.some((b) => same(a, b))) return pack();
+  if (i < 0) i = s.cells.findIndex((b) => b?.p && b.c === a.c);
+  if (i < 0) return pack();
+  sel.value = i;
+  modal.value = "";
+  flash.value = i;
+  tell(nameOf(s.cells[i]!));
+}
+function book(c: number) {
+  category.value = picked.value?.p && picked.value.c === c ? 2 : 0;
+  chain.value = c;
+  modal.value = "合成鏈";
+}
+function pack() {
+  modal.value = "背包";
+}
+function put() {
+  const a = picked.value,
+    s = g.value;
+  if (!a || locked(s, sel.value)) return;
+  if (s.bag.length >= s.capacity) return tell("背包已滿");
+  s.bag.push(a);
+  s.cells[sel.value] = null;
+  sel.value = -1;
+  commit("收納完成");
+}
+function take(a: Item) {
+  const s = g.value,
+    i = free(s);
+  if (i < 0) return ask("棋盤已滿，請先合成或收納物品。", false);
+  const k = list.value.findIndex((b) => a.id === b.id);
+  if (k < 0) return;
+  s.cells[i] = list.value.splice(k, 1)[0];
+  sel.value = i;
+  modal.value = "";
+  commit("已取回", i);
+}
+const bagSlots = computed(() =>
+  Math.max(20, 4 * Math.ceil((g.value.capacity + 1) / 4)),
+);
+const bagTarget = ref<HTMLElement>();
+function overBag(e: PointerEvent) {
+  const b = bagTarget.value?.getBoundingClientRect();
+  return (
+    b &&
+    e.clientX >= b.left &&
+    e.clientX <= b.right &&
+    e.clientY >= b.top &&
+    e.clientY <= b.bottom
+  );
+}
+async function grow() {
+  const s = g.value,
+    n = expand(s.capacity);
+  if (s.gems < n) return ask("還差 " + (n - s.gems) + " 顆寶石。", false);
+  if (
+    (await ask("花費 " + n + " 顆寶石增加一格背包空間？")) &&
+    s.gems >= n &&
+    expand(s.capacity) === n
+  ) {
+    s.gems -= n;
+    s.capacity++;
+    commit();
+  }
+}
+async function sell() {
+  const s = g.value,
+    i = sel.value,
+    a = picked.value;
+  if (
+    !a ||
+    a.p ||
+    a.c >= 40 ||
+    locked(s, i) ||
+    s.orders[2].some((b) => same(a, b))
+  )
+    return tell("任務物品與合成器受保護");
+  const n = Math.max(1, Math.floor(weight([a]) / 2));
+  if (!(await ask("出售" + nameOf(a) + "，獲得 " + n + " 金幣？"))) return;
+  s.cells[i] = null;
+  s.coins += n;
+  sel.value = -1;
+  commit("已出售，五秒內可復原");
+  until = Date.now() + 5000;
+  undo.value = () => {
+    if (Date.now() <= until) {
+      s.cells[i] = a;
+      s.coins -= n;
+      commit("已復原");
+    }
+  };
+}
+let hold: number;
+const drag = ref<null | {
+  i: number;
+  x: number;
+  y: number;
+  active: boolean;
+  target: number;
+}>(null);
+function cancel() {
+  clearTimeout(hold);
+  drag.value = null;
 }
 function down(e: PointerEvent, i: number) {
+  hint.value = [];
   if (!e.isPrimary || e.button !== 0) return;
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  drag.value = { i, x: e.clientX, y: e.clientY, moved: false };
-  wait();
+  drag.value = { i, x: e.clientX, y: e.clientY, active: false, target: i };
+  hold = window.setTimeout(() => {
+    if (!drag.value || drag.value.active) return;
+    cancel();
+    if (locked(g.value, i)) {
+      sel.value = -1;
+      pick(i);
+    } else {
+      sel.value = g.value.cells[i] ? i : -1;
+      tell(g.value.cells[i]?.p ? "合成器已選取，可移動或收納" : "");
+    }
+  }, 460);
 }
-function move(e: PointerEvent) {
+function point(e: PointerEvent) {
+  return Number(
+    document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>("[data-cell]")?.dataset.cell ?? -1,
+  );
+}
+function shift(e: PointerEvent) {
   const d = drag.value;
-  if (!d || !e.isPrimary || g.value.cells[d.i] <= 0) return;
-  if (Math.hypot(d.x - e.clientX, d.y - e.clientY) > 6) d.moved = true;
-  if (d.moved) {
+  if (!d || !e.isPrimary || !g.value.cells[d.i] || locked(g.value, d.i)) return;
+  if (Math.hypot(d.x - e.clientX, d.y - e.clientY) > 8) d.active = true;
+  if (d.active) {
     d.x = e.clientX;
     d.y = e.clientY;
+    d.target = overBag(e) ? -2 : point(e);
   }
 }
 function up(e: PointerEvent) {
   if (!e.isPrimary) return;
-  const d = drag.value;
-  drag.value = undefined;
-  const t = document
-    .elementFromPoint(e.clientX, e.clientY)
-    ?.closest<HTMLElement>("[data-cell]");
-  if (!t || !d) return;
-  const i = Number(t.dataset.cell);
-  if (d.moved || i === d.i) pick(i, d.moved ? d.i : -1);
-}
-function submit(i: number) {
-  const o = g.value.orders[i],
-    amount = price(o);
-  if (!o.every((_, j) => available(g.value, o, j))) {
-    msg.value = "請先集齊訂單上的作物";
+  const d = drag.value,
+    j = point(e);
+  cancel();
+  if (d?.active && overBag(e)) {
+    sel.value = d.i;
+    put();
     return;
   }
-  if (g.value.motion) {
-    const used = new Set<number>();
-    for (const n of o) {
-      const k = g.value.cells.findIndex((v, j) => v === n && !used.has(j));
-      used.add(k);
-      const a = document.querySelector<HTMLElement>('[data-cell="' + k + '"]'),
-        b = document.querySelectorAll(".farm-order")[i];
-      if (!a || !b) continue;
-      const r = a.getBoundingClientRect(),
-        dest = b.getBoundingClientRect(),
-        fly = a.cloneNode(true) as HTMLElement;
-      fly.removeAttribute("data-cell");
-      Object.assign(fly.style, {
-        position: "fixed",
-        pointerEvents: "none",
-        left: r.left + "px",
-        top: r.top + "px",
-        width: r.width + "px",
-        height: r.height + "px",
-        background: "none",
-        zIndex: 10,
-      });
-      document.body.append(fly);
-      fly.animate(
-        [
-          { transform: "translate(0,0)" },
-          {
-            transform:
-              "translate(" +
-              (dest.left - r.left + 28) +
-              "px," +
-              (dest.top - r.top) +
-              "px) scale(.45)",
-            opacity: 0,
-          },
-        ],
-        450,
-      ).onfinish = () => fly.remove();
+  if (d && j >= 0 && (d.active || d.i === j)) pick(j, d.active ? d.i : -1);
+}
+function pick(j: number, from = -1) {
+  tick();
+  const s = g.value,
+    b = s.cells[j],
+    i = from >= 0 ? from : sel.value,
+    a = s.cells[i];
+  if (!b && locked(s, j)) {
+    sel.value = -1;
+    return tell("修復「" + jobs[need(j) - 1] + "」後開放");
+  }
+  if (
+    i !== j &&
+    a &&
+    !locked(s, i) &&
+    (from >= 0 || (s.tap && (!b || same(a, b))))
+  ) {
+    const r = move(s, i, j);
+    sel.value = -1;
+    if (r === "移動" || r === "合成成功") {
+      if (r === "合成成功" && s.intro === 1 && code(s.cells[j]!) === "G01_I02")
+        s.intro = 2;
+      commit(r + " · " + nameOf(s.cells[j]!), j, 850);
+      if (r === "移動") {
+        until = Infinity;
+        undo.value = () => {
+          s.cells[i] = a;
+          s.cells[j] = b;
+          commit("已撤銷");
+        };
+      }
+    } else tell(r);
+    return;
+  }
+  if (from >= 0) return;
+  if (locked(s, j)) {
+    sel.value = -1;
+    return tell(
+      b
+        ? "拖入同階" + nameOf(b) + "解鎖"
+        : "完成「" + jobs[need(j) - 1] + "」解鎖",
+    );
+  }
+  sel.value = b ? j : -1;
+  if (b && b.c >= 42) {
+    const dest = document.querySelector(b.c === 42 ? "header span" : ".energy");
+    const source = document.querySelector('[data-cell="' + j + '"] img');
+    if (dest && source) sendPaper(source, dest, 0);
+    const n = redeem(s, j);
+    sel.value = -1;
+    commit((b.c === 42 ? "金幣" : "體力") + " +" + n);
+    return;
+  }
+  if (b?.p) {
+    const r = produce(s, j);
+    if (r === "體力不足") modal.value = "體力";
+    else if (typeof r === "string") tell(r);
+    else {
+      if (b.c >= 40) sel.value = -1;
+      if (s.intro === 4) s.intro = 5;
+      commit("", -1, 390);
+      fly(j, r);
+      const drop = s.cells[r]!;
+      if (drop.l === 2 || drop.l === 3) {
+        lucky.value.add(drop.id);
+        setTimeout(() => lucky.value.delete(drop.id), s.motion ? 1460 : 1100);
+      }
+      if (s.cells[r]?.rare) tell("✦ 稀有 · " + nameOf(s.cells[r]!));
+      if (s.motion)
+        document
+          .querySelector('[data-cell="' + j + '"] .sticker')
+          ?.animate([{ scale: 1 }, { scale: 0.82 }, { scale: 1 }], {
+            duration: 160,
+          });
     }
   }
-  if (deliverFarm(g.value, i)) save(-1, "交付成功！ 金幣 +" + amount, "happy");
 }
-function bag(i: number) {
+function focusCell(e: KeyboardEvent, i: number) {
+  const delta: Record<string, number> = {
+    ArrowUp: -7,
+    ArrowDown: 7,
+    ArrowLeft: -1,
+    ArrowRight: 1,
+  };
+  if (delta[e.key]) {
+    e.preventDefault();
+    document
+      .querySelector<HTMLElement>('[data-cell="' + (i + delta[e.key]) + '"]')
+      ?.focus();
+  }
+}
+function sendPaper(
+  source: Element,
+  destination: Element,
+  delay = 0,
+  gem = false,
+) {
+  if (!g.value.motion) return;
+  const a = source.getBoundingClientRect(),
+    b = destination.getBoundingClientRect();
+  const paper = source.cloneNode(true) as HTMLElement;
+  Object.assign(paper.style, {
+    position: "fixed",
+    left: a.left + "px",
+    top: a.top + "px",
+    width: a.width + "px",
+    height: a.height + "px",
+    pointerEvents: "none",
+    zIndex: 1000,
+    margin: 0,
+  });
+  document.body.appendChild(paper);
+  if (gem) {
+    paper.className = "gem-flight";
+    const x = b.left + b.width / 2 - a.left - a.width / 2,
+      y = b.top + b.height / 2 - a.top - a.height / 2;
+    const flight = paper.animate(
+      [
+        { transform: "scale(.8)" },
+        {
+          transform: `translate(${x * 0.4 - 42}px,${y * 0.4 + 24}px) scale(1.35)`,
+          offset: 0.36,
+        },
+        { transform: `translate(${x}px,${y}px) scale(.85)` },
+      ],
+      { duration: 590, delay, fill: "both", easing: "ease-in-out" },
+    );
+    flight.onfinish = flight.oncancel = () => paper.remove();
+    return;
+  }
+  const anim = paper.animate(
+    [
+      { transform: "scale(1)" },
+      {
+        transform:
+          "translate(" +
+          (b.left + b.width / 2 - a.left - a.width / 2) +
+          "px," +
+          (b.top + b.height / 2 - a.top - a.height / 2) +
+          "px) scale(.24)",
+        opacity: 0,
+      },
+    ],
+    { duration: 380, delay, fill: "both", easing: "ease-in" },
+  );
+  anim.onfinish = anim.oncancel = () => paper.remove();
+}
+let lastOrder = -Infinity;
+function order(i: number, expected: Item[]) {
+  if (performance.now() - lastOrder < 400) return;
+  const s = g.value;
+  tick();
+  const ids = match(s, expected);
+  const sources = ids.map((id) =>
+    document.querySelector(
+      '[data-cell="' + s.cells.findIndex((a) => a?.id === id) + '"] img',
+    ),
+  );
+  const seq = s.seq;
+  if (submit(s, i, expected)) {
+    s.cells.forEach((a, j) => {
+      if (a && a.id > seq && a.c >= 40) {
+        const origin = document.querySelector('[data-order="' + i + '"]');
+        const el = document.querySelector('[data-cell="' + j + '"]');
+        if (origin && el)
+          sendPaper(origin.querySelector(".prizes") || origin, el, 100);
+      }
+    });
+
+    const card = document.querySelector('[data-order="' + i + '"]'),
+      coin = document.querySelector("header span");
+    if (card) {
+      sources.forEach((src, j) => {
+        if (src) sendPaper(src, card, 50 * j);
+      });
+      const reward = card.querySelector(".prizes");
+      if (reward && coin) sendPaper(reward, coin, 180);
+    }
+    lastOrder = performance.now();
+    if (s.intro <= 2 && i === 2) s.intro = 4;
+    sel.value = -1;
+    commit(
+      i === 2
+        ? s.orders[2].length
+          ? "主線任務完成"
+          : "任務完成，回地圖修復並結算 EXP"
+        : s.sideDone % 4 === 0
+          ? "交付成功 · 到地圖自選生成器"
+          : "交付成功",
+      -1,
+      990,
+    );
+  } else
+    tell(i === 2 && s.stage < s.main ? "先完成目前的修復" : "仍缺少指定素材");
+}
+async function fix() {
+  const s = g.value;
+  tick();
+  if (s.orders[2].length) {
+    if (match(s, s.orders[2]).every(Boolean)) order(2, s.orders[2]);
+    else page(1);
+    return;
+  }
+  if (s.coins < cost[s.stage])
+    return ask("還差 " + (cost[s.stage] - s.coins) + " 金幣", false);
   if (
-    i < 0 &&
-    current.value > 0 &&
-    current.value < 8 &&
-    g.value.bag.length < 5
-  ) {
-    g.value.bag.push(current.value);
-    g.value.cells[sel.value] = 0;
-    save();
-    panel.value = "";
-  } else if (i >= 0 && g.value.bag[i]) {
-    const k = place(g.value, g.value.bag[i]);
-    if (k < 0) {
-      alert("棋盤滿了");
+    !(await ask(
+      "花費 " + cost[s.stage] + " 金幣完成「" + jobs[s.stage] + "」？",
+    ))
+  )
+    return;
+  tick();
+  const before = s.level,
+    previous = s.xp;
+  if (!repair(s)) return tell("完成訂單取得更多金幣");
+  if (s.intro === 3) s.intro = 4;
+  commit("修復完成", -1, 1100);
+  talk(s.stage);
+  afterRepair = { before, previous };
+}
+let afterRepair: { before: number; previous: number } | undefined;
+function finishRepair(before: number, previous: number) {
+  const s = g.value;
+  showProgress(before, previous);
+  if (s.level > before && s.motion)
+    nextTick(() => {
+      const badge = document.querySelector("header .rank");
+      if (!badge) return;
+      for (let n = 0; n < 7; n++) {
+        const spark = document.createElement("span");
+        spark.textContent = "✦";
+        spark.setAttribute("aria-hidden", "true");
+        spark.style.cssText =
+          "position:absolute;left:14px;top:12px;color:#f3b438;pointer-events:none";
+        badge.appendChild(spark);
+        const a = (n * Math.PI) / 6;
+        const anim = spark.animate(
+          [
+            { transform: "translate(0,0)" },
+            {
+              opacity: 0,
+              transform:
+                "translate(" +
+                Math.cos(a) * 56 +
+                "px," +
+                Math.sin(a) * 56 +
+                "px) scale(.4)",
+            },
+          ],
+          { duration: 750 },
+        );
+        anim.onfinish = () => spark.remove();
+      }
+    });
+}
+function takeKit(a: Item) {
+  if (!chooseKit(g.value, a.c)) return;
+  modal.value = "";
+  folded.value = false;
+  commit(
+    "已取得 " +
+      nameOf(a) +
+      (g.value.bag.at(-1)?.id === g.value.seq ? "（背包）" : "（棋盤）"),
+  );
+}
+function collectLevel() {
+  if (!claimLevelRewards(g.value)) return;
+  commit("已領取升級獎勵");
+  for (const el of document.querySelectorAll("header .energy,header .gem"))
+    if (g.value.motion)
+      el.animate([{ scale: 1 }, { scale: 1.15 }, { scale: 1 }], {
+        duration: 450,
+      });
+}
+function collect() {
+  tick();
+  const s = g.value,
+    n = payout(s);
+  if (n) {
+    s.coins += n;
+    s.earned = 0;
+    s.seconds = 0;
+    commit("領取 " + n + " 金幣");
+  }
+}
+async function upgrade() {
+  tick();
+  const s = g.value,
+    n = [0, 80, 150][s.booth];
+  if (n && s.coins < n) return ask("還差 " + (n - s.coins) + " 金幣。", false);
+  if (n && s.coins >= n && (await ask("確認升級售票亭？"))) {
+    s.coins -= n;
+    s.booth++;
+    commit("升級成功");
+  }
+}
+async function reset() {
+  if ((await ask("清除SR 樂園進度？")) && (await ask("確定重新開始？"))) {
+    const s = start(Date.now(), Math.floor(Math.random() * 4294967296));
+    s.rev = g.value.rev;
+    g.value = migrate(s);
+    sel.value = -1;
+    commit();
+    talk(0);
+  }
+}
+function download() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(g.value)]));
+  a.download = "SR 樂園.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function restore(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  try {
+    const s = migrate(JSON.parse(await f.text()));
+    if (!valid(s)) throw Error();
+    if (await ask("用此備份取代進度？")) {
+      s.rev = g.value.rev;
+      g.value = migrate(s);
+      tick();
+      sel.value = -1;
+      modal.value = "";
+      commit("已匯入");
+    }
+  } catch {
+    ask("存檔格式不符，已保留原進度。", false);
+  }
+}
+
+const promptBox = ref<HTMLDialogElement>();
+const question = ref(""),
+  choice = ref(true),
+  asking = ref(false);
+function ask(text: string, canCancel = true) {
+  const box = promptBox.value;
+  if (!box || asking.value) return Promise.resolve(false);
+  question.value = text;
+  choice.value = canCancel;
+  asking.value = true;
+  box.returnValue = "";
+  box.showModal();
+  return new Promise<boolean>((resolve) => {
+    box.onclose = () => {
+      asking.value = false;
+      resolve(box.returnValue === "yes" && !readonlyTab.value);
+    };
+  });
+}
+const cards = computed(() => orderCards(g.value));
+const rail = ref<HTMLElement>();
+watch(
+  () =>
+    cards.value
+      .filter((c) => c.ready)
+      .map((c) => c.i)
+      .join(","),
+  (v) => {
+    if (v)
+      rail.value?.scrollTo({
+        left: 0,
+        behavior: g.value.motion ? "smooth" : "instant",
+      });
+  },
+  { flush: "post" },
+);
+const green = computed(
+  () =>
+    new Set(
+      cards.value
+        .filter((c) => c.open)
+        .flatMap((c) => c.ids)
+        .filter(Boolean),
+    ),
+);
+const hint = ref<number[]>([]);
+let waitHint: number, clearHint: number;
+function resetHint() {
+  clearTimeout(waitHint);
+  clearTimeout(clearHint);
+  hint.value = [];
+  if (
+    !import.meta.client ||
+    document.hidden ||
+    modal.value ||
+    asking.value ||
+    g.value.page !== 1 ||
+    readonlyTab.value
+  )
+    return;
+  waitHint = window.setTimeout(() => {
+    if (!drag.value && !landing.value.size) {
+      const pairs = mergePairs(g.value);
+      if (pairs.length)
+        hint.value = pairs[Math.floor(Math.random() * pairs.length)];
+    }
+    clearHint = window.setTimeout(resetHint, 1050);
+  }, 7000);
+}
+watch([modal, asking, () => g.value.page, readonlyTab], resetHint);
+const folded = ref(false);
+const lucky = ref(new Set<number>());
+const landing = ref(new Set<number>());
+function fly(source: number, dest: number) {
+  if (!g.value.motion) return;
+  const id = g.value.cells[dest]!.id;
+  landing.value.add(id);
+  nextTick(() => {
+    const src = document.querySelector('[data-cell="' + source + '"]');
+    const el = document.querySelector<HTMLElement>(
+      '[data-cell="' + dest + '"] .sticker',
+    );
+    if (!src || !el || g.value.cells[dest]?.id !== id) {
+      landing.value.delete(id);
       return;
     }
-    g.value.bag.splice(i, 1);
-    save(k);
-    panel.value = "";
-  }
-}
-function discard() {
-  if (
-    current.value > 0 &&
-    current.value < 8 &&
-    confirm("丟棄" + names[current.value] + "？")
-  ) {
-    g.value.cells[sel.value] = 0;
-    save();
-  }
-}
-function reset() {
-  if (confirm("重新開始兔子農場？")) {
-    g.value = startFarm();
-    panel.value = "";
-    save();
-  }
+    const a = src.getBoundingClientRect(),
+      b = el.getBoundingClientRect();
+    const x = a.left + a.width / 2 - b.left - b.width / 2,
+      y = a.top + a.height / 2 - b.top - b.height / 2;
+    const lift = Math.min(88, 35 + Math.hypot(x, y) * 0.23);
+    const frames = Array.from({ length: 21 }, (_, i) => {
+      const t = i / 20;
+      return {
+        transform:
+          "translate(" +
+          x * (1 - t) +
+          "px," +
+          (y * (1 - t) - 4 * lift * t * (1 - t)) +
+          "px) rotate(" +
+          -24 * (1 - t) +
+          "deg) scale(" +
+          (0.6 + 0.4 * t + 0.45 * Math.sin(Math.PI * t)) +
+          ")",
+      };
+    });
+    const anim = el.animate(frames, { duration: 360, easing: "ease-in-out" });
+    anim.onfinish = anim.oncancel = () => landing.value.delete(id);
+  });
 }
 </script>
 <template>
-  <main class="farm" :class="{ still: !g.motion }">
-    <section class="phone">
-      <div class="sky">
-        <svg
-          class="hills"
-          viewBox="0 0 400 220"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <circle cx="70" cy="79" r="31" fill="#ffecae" />
-          <path
-            fill="#fff7e6"
-            d="M116 90q-4-13 12-12q12-30 32-5q24-2 25 17M245 62q5-15 15-10q15-25 30 0q12-4 15 10"
-          />
-          <path fill="#83bd92" d="M0 112Q84 69 160 121Q270 43 400 99V220H0" />
-          <path fill="#ffdb95" d="M51 108L95 75L135 106V160H51" />
-          <path fill="#ce5841" d="M36 111L93 65L148 110H129L94 85L55 111" />
-          <path fill="#9c5238" d="M79 117H109V162H79" />
-          <path fill="#a4d05a" d="M0 118Q152 144 253 118T400 133V220H0" />
-          <path fill="#79ae4f" d="M0 163Q177 113 400 174V220H0" />
-        </svg>
-        <header>
-          <button @click="panel = '任務'">
-            ★ Lv.{{ 1 + Math.floor(g.done / 5) }}</button
-          ><span><FarmArt :n="6" class="mini" /> {{ g.harvest }}</span
-          ><span><i class="coin"></i> {{ g.coins }}</span
-          ><button aria-label="設定" @click="panel = '設定'">⚙</button>
-        </header>
-        <div class="shelf">
-          <button class="tile" @click="panel = '圖鑑'">
-            <FarmArt :n="7" />圖鑑
-          </button>
-          <button class="tile blue" @click="panel = '任務'">
-            <b>✓</b>任務
-          </button>
-          <button
-            v-for="(o, i) in g.orders"
-            :key="g.done + '-' + i"
-            class="farm-order"
-            :class="{ ready: o.every((_, k) => available(g, o, k)) }"
-            @click="submit(i)"
-          >
-            <FarmArt class="bunny" :n="10" :mood="mood" />
-            <small
-              >{{ tutorial[g.done] || "收成訂單" }}　<i class="coin"></i
-              >{{ price(o) }}</small
-            >
-            <span
-              v-for="(n, k) in o"
-              :key="k"
-              :class="{ ok: available(g, o, k) }"
-              ><FarmArt :n="n" /><i v-if="available(g, o, k)">✓</i></span
-            >
-            <strong v-if="o.every((_, k) => available(g, o, k))">交付</strong>
-          </button>
-        </div>
-      </div>
-      <div class="board">
+  <main
+    class="star"
+    @contextmenu.prevent
+    @keydown.esc="!asking && (modal ? close() : (sel = -1))"
+  >
+    <div v-if="!loaded">SR 樂園 · 正在讀取園區…</div>
+    <div v-else-if="readonlyTab">
+      已在其他分頁開園，請關閉該分頁後重新整理。
+    </div>
+    <section
+      v-else
+      class="shell"
+      :class="{ still: !g.motion, explore: g.page === 0 }"
+    >
+      <header>
         <button
-          v-for="(n, i) in g.cells"
-          :key="i"
-          :data-cell="i"
-          :aria-label="(n < 0 && n !== wall ? '封印' : '') + names[Math.abs(n)]"
-          :class="{
-            brick: n === wall,
-            seal: n < 0 && n !== wall,
-            chosen: sel === i,
-            match: matches(i) && sel !== i,
-            pop: pop === i,
-            faded: drag?.moved && drag.i === i,
-          }"
-          @pointerdown="down($event, i)"
-          @pointermove="move"
-          @pointerup="up"
-          @pointercancel="drag = undefined"
-          @click.prevent="!$event.detail && pick(i)"
+          class="rank"
+          :key="g.level"
+          :style="{ '--xp': (g.xp / xpNeed(g.level)) * 360 + 'deg' }"
+          @click="modal = '園長'"
         >
-          <FarmArt v-if="n && n !== wall" :n="Math.abs(n)" />
-          <svg v-if="n === basket" class="bolt" viewBox="0 0 32 40">
-            <path
-              fill="#24cafe"
-              stroke="white"
-              stroke-width="3"
-              d="M11 3H29L19 17H28L5 37L12 22H3Z"
-            />
-          </svg>
+          {{ g.level }}
         </button>
-      </div>
-      <footer>
-        <button @click="panel = '背包'">
-          <svg viewBox="0 0 64 60" stroke="#7e4124" stroke-width="3">
-            <rect x="23" y="4" width="18" height="16" rx="6" fill="#ffcd85" />
-            <rect x="9" y="12" width="46" height="44" rx="14" fill="#c77136" />
-            <rect x="14" y="31" width="36" height="22" rx="8" fill="#ffae54" />
-            <path
-              d="M10 30Q32 39 54 30V22Q51 9 32 10Q12 9 10 22Z"
-              fill="#ffcc78"
-            />
-            <rect
-              x="27"
-              y="29"
-              width="10"
-              height="12"
-              rx="3"
-              fill="#fff0a3"
-            /></svg
-          ><small>{{ g.bag.length }}/5</small>
+        <button class="energy" @click="modal = '體力'" aria-label="體力">
+          <img :src="assetRoot + 'paper/bonus43-1.svg'" alt="" />{{
+            g.stamina
+          }}/{{ limit(g) }}
         </button>
-        <div aria-live="polite">
-          <template v-if="msg">{{ msg }}</template>
-          <template v-else-if="current === wall"
-            >開啟相鄰地塊，露出作物</template
-          >
-          <template v-else-if="current"
-            ><b>{{ names[Math.abs(current)] }} · Lv.{{ Math.abs(current) }}</b>
-            <small v-if="current < 0">拖入同階作物即可開地</small>
-            <small v-else
-              >{{
-                current === 7 ? "最高階" : "下一階 " + names[current + 1]
-              }}　<button @click="discard">丟棄</button></small
-            ></template
-          >
-          <template v-else>{{
-            g.done ? "點擊物品查看詳情" : "點籃子取種子，合併相同作物"
-          }}</template>
+        <span
+          ><img :src="art('coins')" alt="金幣" />{{
+            g.coins.toLocaleString("en-US")
+          }}</span
+        >
+        <div class="gem"><img :src="art('gem')" alt="寶石" />{{ g.gems }}</div>
+        <button aria-label="設定" class="round" @click="modal = '設定'">
+          <img class="game-art" :src="art('settings')" alt="" />
+        </button>
+      </header>
+      <div
+        v-if="xpToast && g.page === 0"
+        :key="xpToast.id"
+        role="status"
+        class="xp-toast"
+        :class="{ promoted: xpToast.up }"
+      >
+        <img :src="abu" alt="" />
+        <div>
+          <strong>{{
+            xpToast.up ? "升級！ Lv." + xpToast.level : "經驗值 +1"
+          }}</strong>
+          <div class="xp-track">
+            <i
+              :style="{
+                '--old': xpToast.from / xpToast.total,
+                '--new': xpToast.to / xpToast.total,
+              }"
+            />
+          </div>
+          <small>{{
+            xpToast.up
+              ? "EXP +1　體力上限 +2"
+              : "EXP　" + xpToast.to + " / " + xpToast.total
+          }}</small>
         </div>
-        <button @click="panel = '地圖'">
-          <svg viewBox="0 0 64 60">
-            <path
-              d="M6 15L23 9L41 15L58 9V49L41 55L23 49L6 55Z"
-              fill="#ffde98"
-              stroke="#fff"
-              stroke-width="4"
-            />
-            <path
-              d="M9 39L22 29L40 39L55 27"
-              stroke="#59b4d6"
-              stroke-width="6"
-              fill="none"
-            />
-            <path
-              d="M34 39Q8 5 34 4Q60 5 34 39"
-              fill="#f55b46"
-              stroke="white"
-              stroke-width="2"
-            />
-            <circle cx="34" cy="16" r="5" fill="white" /></svg
-          ><small>{{ opened }}/63</small>
-        </button>
-      </footer>
-      <small v-if="offline" class="warning">無法存取進度</small>
-      <FarmArt
-        v-if="drag?.moved"
-        class="ghost"
-        :n="g.cells[drag.i]"
-        :style="{ left: drag.x + 'px', top: drag.y + 'px' }"
-      />
-      <div v-if="panel" class="veil" @click.self="panel = ''">
-        <section role="dialog" :aria-label="panel">
-          <h2>{{ panel }}</h2>
-          <template v-if="panel === '圖鑑'"
-            ><div v-for="n in 7" :key="n" class="line">
-              <FarmArt
-                :n="n"
-                :style="{
-                  filter: n > g.highest ? 'brightness(0) opacity(.3)' : '',
-                }"
-              />
-              Lv.{{ n }}　{{ n > g.highest ? "尚未發現" : names[n] }}
-            </div></template
+      </div>
+      <div v-if="g.page === 1" class="merge">
+        <div ref="rail" class="orders" aria-label="左右滑動查看更多訂單">
+          <article
+            v-for="{ o, i, ids, ready } in cards"
+            :key="i"
+            :data-order="i"
+            :aria-label="i === 2 ? titles[g.main] : '一般訂單'"
+            :class="{ ready }"
           >
-          <template v-if="panel === '背包'"
-            ><p>點選棋盤作物後可存入，點背包作物取回。</p>
-            <div class="slots">
-              <button v-for="n in 5" :key="n" @click="bag(n - 1)">
-                <FarmArt v-if="g.bag[n - 1]" :n="g.bag[n - 1]" />
+            <div>
+              <img
+                class="sticker guest"
+                :src="
+                  assetRoot +
+                  'park-faces/' +
+                  String(g.faces[i]).padStart(2, '0') +
+                  '.png'
+                "
+                alt=""
+              />
+            </div>
+            <div class="row">
+              <button
+                v-for="(a, k) in o"
+                :key="k"
+                :class="{ ok: ids[k] }"
+                @click="locate(a)"
+              >
+                <ParkIcon :piece="a" :aria-label="nameOf(a)" />
               </button>
             </div>
-            <button
-              :disabled="current <= 0 || g.bag.length >= 5"
-              @click="bag(-1)"
-            >
-              存入選取作物
-            </button></template
+            <div class="prizes">
+              <img :src="art('coins')" alt="金幣" />{{ 10 + 5 * weight(o) }}
+              <template v-if="i === 2"
+                ><img :src="art('gem')" alt="寶石" />{{
+                  ends.includes(g.main + 1) ? 5 : 2
+                }}</template
+              >
+              <ParkIcon v-for="a in prizes(g, i)" :key="a.c" :piece="a" />
+            </div>
+            <button v-if="ready" class="primary" @click="order(i, o)">
+              完成
+            </button>
+          </article>
+        </div>
+        <div
+          class="status"
+          :class="{ notice: msg, debug: !!devComplete }"
+          aria-live="polite"
+        >
+          <button
+            v-if="devComplete && g.stage < jobs.length"
+            class="skip-main"
+            @click="g.orders[2].length ? devComplete() : page(0)"
           >
-          <template v-if="panel === '地圖'"
-            ><div class="map">
-              <i
-                v-for="(n, i) in g.cells"
-                :key="i"
-                :style="{
-                  background:
-                    n >= 0 ? '#86bb52' : n === wall ? '#ab7771' : '#eaae65',
-                }"
+            {{
+              g.orders[2].length ? "DEV 一鍵通關" : "前往修復"
+            }}</button><span>
+            {{
+              msg ||
+              tips[g.intro - 1] ||
+              (g.stage < jobs.length
+                ? g.orders[2].length
+                  ? "任務 " + (g.main + 1) + " · " + titles[g.main]
+                  : jobs[g.stage] + "　◉ " + cost[g.stage]
+                : "全部設施已開放")
+            }}</span
+          >
+        </div>
+        <div class="grid">
+          <button
+            v-for="i in slots"
+            :key="i"
+            :data-cell="i"
+            :class="{
+              rare: g.cells[i]?.rare,
+              wild: locked(g, i),
+              brick: locked(g, i) && !g.cells[i],
+              flying: g.cells[i] && landing.has(g.cells[i]!.id),
+              chosen: i === sel,
+              hit: drag?.active && drag.target === i,
+              pop: flash === i,
+              want: green.has(g.cells[i]?.id ?? 0),
+              nudge: hint.includes(i),
+            }"
+            :aria-label="
+              g.cells[i]
+                ? nameOf(g.cells[i]!)
+                : locked(g, i)
+                  ? '修復' + jobs[need(i) - 1] + '後開放'
+                  : '空格'
+            "
+            @keydown="focusCell($event, i)"
+            @pointerdown="down($event, i)"
+            @pointermove="shift"
+            @pointerup="up"
+            @pointercancel="cancel"
+            @click.prevent="!$event.detail && pick(i)"
+          >
+            <template v-if="g.cells[i]">
+              <b
+                v-if="lucky.has(g.cells[i]!.id)"
+                :key="'drop' + g.cells[i]!.id"
+                class="drop-grade"
+                :class="{ great: g.cells[i]!.l === 3 }"
+                >{{ g.cells[i]!.l === 2 ? "Good" : "Great" }}</b
+              >
+              <ParkIcon :key="g.cells[i]!.id" :piece="g.cells[i]!" /><img
+                v-if="g.cells[i]!.p"
+                class="power"
+                :src="assetRoot + 'paper/bonus43-1.svg'"
+                alt="生成器"
               />
-            </div>
-            開地 {{ opened }} / 63　收成 {{ g.harvest }}</template
+            </template>
+            <small v-if="locked(g, i) && !g.cells[i]" class="gate-number"
+              >設施 {{ need(i) }}</small
+            >
+            <img
+              v-if="locked(g, i)"
+              class="padlock"
+              :src="art('lock')"
+              alt="鎖定"
+            />
+          </button>
+        </div>
+        <div class="info">
+          <button
+            ref="bagTarget"
+            class="round"
+            :class="{ receiving: drag?.target === -2 }"
+            aria-label="背包"
+            @click="pack()"
           >
-          <template v-if="panel === '任務'"
-            ><p>
-              已交付 {{ g.done }} 張訂單，再交付 {{ 5 - (g.done % 5) }} 張升級
-            </p>
-            <div v-for="(o, i) in g.orders" :key="i">
-              {{ o.map((n) => names[n]).join(" + ") }}　<i class="coin"></i
-              >{{ price(o) }}
-            </div>
-            <p>
-              集齊作物後點兔子訂單交付。交付胡蘿蔔寶寶可累積收成。
-            </p></template
-          >
-          <template v-if="panel === '設定'"
-            ><p>
-              點種子籃生成種子，拖曳或依序點選相同作物合成。把作物拖到同階封印上開地。長按拖曳籃子即可搬移。
-            </p>
-            <button
+            <img class="game-art" :src="art('bag')" alt="" />
+          </button>
+          <template v-if="picked"
+            ><button
+              v-if="picked.c >= 40"
               @click="
-                g.motion = !g.motion;
-                save();
+                ask(
+                  nameOf(picked) +
+                    (picked.p
+                      ? ' · 剩餘 ' + picked.uses + ' 次'
+                      : ' · 可領 ' + values[picked.l - 1]),
+                  false,
+                )
               "
             >
-              動畫 {{ g.motion ? "開" : "關" }}</button
-            ><button @click="reset">重新開始</button></template
+              {{ nameOf(picked) }} {{ picked.uses }}</button
+            ><button v-else @click="book(picked.c)">
+              {{ nameOf(picked)
+              }}<small
+                >{{
+                  picked.p
+                    ? "稀有 " + odds[picked.l - 1][0] + "% · 詳情"
+                    : chains[picked.c].name
+                }}
+                ›</small
+              ></button
+            ><button @click="put">收納</button
+            ><button v-if="!picked.p && picked.c < 40" @click="sell">
+              出售
+            </button></template
           >
-          <br /><button @click="panel = ''">返回農場</button>
+          <template v-else
+            ><button v-if="undo" @click="undo()">撤銷</button
+            ><template v-else
+              ><button
+                class="compact-pass"
+                v-if="devComplete && g.stage < jobs.length"
+                @click="g.orders[2].length ? devComplete() : page(0)"
+              >
+                {{ g.orders[2].length ? "DEV 一鍵通關" : "前往修復" }}</button
+              ><span>點擊物品查看詳情</span></template
+            ></template
+          ><button class="round" aria-label="樂園" @click="page(0)">
+            <img class="game-art" :src="art('map')" alt="" />
+          </button>
+        </div>
+        <ParkIcon
+          class="ghost"
+          v-if="drag?.active && g.cells[drag.i]"
+          :piece="g.cells[drag.i]!"
+          :style="{ left: drag.x + 'px', top: drag.y + 'px' }"
+        />
+      </div>
+      <div v-else-if="g.page === 0" class="parkview">
+        <ParkAtlas
+          :key="g.stage"
+          :booth="g.booth"
+          :visitors="
+            g.stage < 2 ? 0 : Math.min(12, 2 + Math.floor(popularity(g) / 3))
+          "
+          :motion="g.motion"
+          :stage="g.stage"
+          :main="g.main"
+          :skin="g.skin"
+          @repair="folded = false"
+          @income="modal = '售票亭'"
+        />
+        <button
+          v-if="g.levelRewards && !xpToast"
+          class="level-gift"
+          @click="collectLevel"
+        >
+          領取升級獎勵
+          <img :src="assetRoot + 'paper/bonus43-1.svg'" alt="雞腿" />×{{
+            levelGift.stamina * g.levelRewards
+          }}
+          <img :src="art('gem')" alt="寶石" />×{{
+            levelGift.gems * g.levelRewards
+          }}
+        </button>
+        <article :class="{ folded }">
+          <button
+            class="fold"
+            :aria-label="folded ? '顯示任務' : '收合任務'"
+            @click="folded = !folded"
+          >
+            <template v-if="folded">{{ progress }} <ChevronUp /></template
+            ><ChevronDown v-else />
+          </button>
+          <template v-if="!folded">
+            <div class="mission">
+              <img
+                :src="
+                  portrait(g.stage) ||
+                  assetRoot +
+                    'paper/' +
+                    building(Math.min(g.stage, jobs.length - 1), 2) +
+                    '.svg'
+                "
+                alt=""
+              />
+              <div>
+                <small>{{
+                  jobs[g.stage]
+                    ? "設施 " + (g.stage + 1) + " · " + jobs[g.stage]
+                    : "SR 樂園"
+                }}</small>
+                <div class="progressLabel">{{ progress }}</div>
+                <h2>
+                  {{
+                    g.orders[2].length
+                      ? titles[g.main]
+                      : g.stage === jobs.length
+                        ? "全部設施已開放"
+                        : "準備修復"
+                  }}
+                </h2>
+                <div class="steps">
+                  <i
+                    v-for="n in g.stage === jobs.length
+                      ? 5
+                      : ends[g.stage + 1] - ends[g.stage]"
+                    :key="n"
+                    :class="{
+                      lit:
+                        g.stage === jobs.length || n <= g.main - ends[g.stage],
+                    }"
+                  />
+                </div>
+              </div>
+            </div>
+            <div v-if="g.orders[2].length" class="materials">
+              <ParkIcon
+                v-for="(a, k) in g.orders[2]"
+                :key="k"
+                :piece="a"
+                :class="{ have: match(g, g.orders[2])[k] }"
+              /><b>◆ {{ ends.includes(g.main + 1) ? 5 : 2 }}</b>
+            </div>
+            <div v-else-if="g.stage < jobs.length" class="materials">
+              <Coins />{{ cost[g.stage].toLocaleString("en-US") }}　修復後 EXP
+              +1
+            </div>
+            <div v-if="facilityKit(g.stage)" class="kit-preview">
+              <ParkIcon :piece="facilityKit(g.stage)!" />修復贈送
+              {{ nameOf(facilityKit(g.stage)!) }}
+            </div>
+            <div class="actions">
+              <button v-if="g.stage < jobs.length" class="primary" @click="fix">
+                <Hammer />{{
+                  g.orders[2].length
+                    ? match(g, g.orders[2]).every(Boolean)
+                      ? "完成任務"
+                      : "前往合成"
+                    : "修復"
+                }}
+              </button>
+              <button v-if="g.stage >= 2" @click="modal = '售票亭'">
+                <Ticket /> 營收 {{ payout(g).toLocaleString("en-US") }}
+              </button>
+              <button
+                v-if="g.stage >= 4"
+                @click="
+                  g.skin = (g.skin + 1) % 3;
+                  save();
+                "
+              >
+                <Flower2 />花圃
+              </button>
+            </div>
+            <p>{{ msg }}</p>
+          </template>
+        </article>
+      </div>
+      <ParkAlbum
+        v-else
+        :known="g.known"
+        :claimed="g.claimed"
+        @collect="collectAlbum"
+        @achievements="modal = '寶石與成就'"
+        @story="modal = '故事'"
+      />
+      <nav v-if="g.page !== 1">
+        <button
+          class="round"
+          :aria-label="g.page === 0 ? '收藏' : '樂園'"
+          @click="page(g.page === 0 ? 2 : 0)"
+        >
+          <img
+            class="game-art"
+            :src="art(g.page === 0 ? 'book' : 'map')"
+            alt=""
+          />
+        </button>
+        <button
+          class="kit-get"
+          v-if="g.page === 0 && g.kitCredits"
+          @click="modal = '自選生成器'"
+        >
+          自選生成器 ×{{ g.kitCredits }}
+        </button>
+        <button class="round" aria-label="合成" @click="page(1)">
+          <img class="game-art" :src="art('merge')" alt="" />
+        </button>
+      </nav>
+      <div v-if="modal" class="veil" @click.self="close()">
+        <section
+          role="dialog"
+          :aria-label="modal"
+          :class="{ inventory: modal === '背包' }"
+        >
+          <h2>{{ !g.intro ? "MOJO FAMILY 樂園" : modal }}</h2>
+          <template v-if="modal === '自選生成器'"
+            ><p>每完成 4 張一般訂單可選一台，棋盤滿時放入背包。</p>
+            <div class="kit-list">
+              <button v-for="a in kitOptions(g)" :key="a.c" @click="takeKit(a)">
+                <ParkIcon :piece="a" />{{ nameOf(a) }}
+              </button>
+            </div></template
+          >
+          <template v-if="modal === '找素材' && target">
+            <ParkIcon class="portrait" :piece="target" />
+            <h3>{{ nameOf(target) }}</h3>
+            <p>
+              由{{ chains[target.c].name
+              }}{{ target.rare ? "稀有" : "普通" }}產出，需
+              {{ 2 ** (target.l - 1) }} 件一階素材合成。
+            </p>
+            <button @click="find">定位物品或合成器</button
+            ><button @click="book(target.c)">查看系列</button></template
+          >
+          <p v-if="!g.intro">
+            嗨，我是阿蔔！魔魔胡胡在大門口等你！一起修好胡蘿蔔門架，再去青蘋果售票亭印出第一張門票。
+          </p>
+          <template v-if="modal === '回憶'"
+            ><img class="abu" :src="abu" alt="" />
+            <h3>阿蔔</h3>
+            <p>{{ dialog }}</p>
+            <button v-if="!g.intro" @click="close(true)">
+              略過教學
+            </button></template
+          >
+          <template v-if="modal === '背包'">
+            <button class="bagClose" aria-label="關閉背包" @click="close()">
+              ×
+            </button>
+            <p>點擊物品放回棋盤　{{ list.length }} / {{ g.capacity }}</p>
+            <div class="pockets">
+              <template v-for="n in bagSlots" :key="n">
+                <button
+                  v-if="n <= g.capacity"
+                  :disabled="!list[n - 1]"
+                  :aria-label="list[n - 1] ? nameOf(list[n - 1]) : '空格'"
+                  @click="take(list[n - 1])"
+                >
+                  <ParkIcon v-if="list[n - 1]" :piece="list[n - 1]" />
+                </button>
+                <button
+                  class="addSlot"
+                  v-else-if="n === g.capacity + 1"
+                  @click="grow"
+                >
+                  擴充<span
+                    ><img :src="art('gem')" alt="寶石" />{{
+                      expand(g.capacity)
+                    }}</span
+                  >
+                </button>
+                <span class="sealed" v-else
+                  ><img :src="art('lock')" alt="鎖定"
+                /></span>
+              </template>
+            </div>
+            <div class="extra" v-if="list.length > g.capacity">
+              <strong>額外獎勵</strong>
+              <div class="pockets">
+                <button
+                  v-for="a in list.slice(g.capacity)"
+                  :key="a.id"
+                  @click="take(a)"
+                >
+                  <ParkIcon :piece="a" />
+                </button>
+              </div>
+            </div>
+          </template>
+          <template v-if="modal === '合成鏈'"
+            ><h3>{{ chains[chain].name }}</h3>
+            <button
+              v-for="(label, k) in ['普通素材', '稀有素材', '合成器']"
+              :key="k"
+              :class="{ active: category === k }"
+              @click="category = k"
+            >
+              {{ label }}
+            </button>
+            <div class="row wrap">
+              <div v-for="n in [15, 5, 9][category]" :key="n">
+                <ParkIcon
+                  :piece="item(chain, n, category === 2, 0, category === 1)"
+                  :class="{
+                    unknown: !g.known.includes(
+                      code(item(chain, n, category === 2, 0, category === 1)),
+                    ),
+                  }"
+                />
+                <small>{{
+                  nameOf(item(chain, n, category === 2, 0, category === 1))
+                }}</small>
+              </div>
+            </div>
+            <small
+              >生成器 Lv.1～9 稀有機率
+              {{ odds.map((a) => a[0] + "%").join(" → ") }}</small
+            >
+            <p>
+              <template v-if="category === 2"
+                ><div v-for="(o, k) in odds" :key="k">
+                  Lv.{{ k + 1 }}　Good {{ o[2] }}%　Great {{ o[3] }}%
+                </div></template
+              >
+              兩件同階合一件。{{
+                [
+                  "開局取得",
+                  "開局取得",
+                  ...jobs.slice(0, 3).map((name) => name + "完成後"),
+                  ...Array.from(
+                    { length: 7 },
+                    (_, k) => jobs[4 + k * 3] + "完成後",
+                  ),
+                ][chain]
+              }}可取得合成器。
+            </p></template
+          >
+          <template v-if="modal === '寶石與成就'">
+            <p>持有 {{ g.gems }} 顆寶石</p>
+            <button
+              :disabled="g.gems < 20 || g.stamina >= limit(g)"
+              @click="buy(false)"
+            >
+              20 ◆ 補充 100 支雞腿
+            </button>
+            <button
+              :disabled="g.gems < 3 || g.stage < 2 || g.seconds >= 28800"
+              @click="buy(true)"
+            >
+              3 ◆ 售票亭加速 1 小時
+            </button>
+            <button @click="page(2)">前往圖鑑領取寶石</button>
+            <p>主線每關 +2，設施最後一關 +5。圖鑑每件 +1。</p>
+            <p>已交付 {{ g.done }} 張訂單 · 同道具合成 1、50、100 次可領獎</p>
+            <button
+              class="primary"
+              :disabled="!unclaimed.length"
+              @click="collectGems()"
+            >
+              全部領取 · {{ unclaimed.reduce((n, a) => n + a.n, 0) }} ◆
+            </button>
+            <div class="awards">
+              <button
+                v-for="a in unclaimed"
+                :key="a.key"
+                @click="collectGems(a.key)"
+              >
+                {{ a.title }}　+{{ a.n }} ◆
+              </button>
+              <p v-for="(count, id) in g.merged" :key="id">
+                <img
+                  width="32"
+                  :src="assetRoot + 'paper/' + id + '.svg'"
+                  :alt="String(id)"
+                />
+                已合成 {{ count }} 次
+              </p>
+            </div>
+          </template>
+          <template v-if="modal === '體力'"
+            ><p>
+              {{ g.stamina }} / {{ limit(g) }} · 每 {{ interval(g) }} 秒恢復 1
+              點
+            </p>
+            <p>
+              {{
+                g.stamina >= limit(g)
+                  ? "體力已滿"
+                  : "下一點還有 " +
+                    Math.ceil(interval(g) - g.elapsed / 1000) +
+                    " 秒"
+              }}
+            </p>
+            <button
+              class="primary"
+              :disabled="g.gems < 20 || g.stamina >= limit(g)"
+              @click="buy(false)"
+            >
+              20 寶石換 100 支雞腿
+            </button>
+            <p v-if="g.gems < 20">還差 {{ 20 - g.gems }} 顆寶石</p>
+            完成主線可獲得電池，點擊電池產出雞腿，再點擊雞腿補充體力。</template
+          >
+          <template v-if="modal === '故事'"
+            ><button v-for="n in g.stage + 1" :key="n" @click="talk(n - 1)">
+              {{ jobs[n - 2] || "阿蔔的邀請函" }}
+            </button></template
+          >
+          <template v-if="modal === '售票亭'"
+            ><p>Lv.{{ g.booth }}　每小時 {{ rate(g) }} 金幣</p>
+            <button
+              class="primary booth-action"
+              :disabled="!payout(g)"
+              @click="collect"
+            >
+              <Coins />領取 {{ payout(g).toLocaleString("en-US") }}</button
+            ><button class="booth-action" v-if="g.booth < 3" @click="upgrade">
+              <ArrowUpCircle /> 升級 ◉ {{ [0, 80, 150][g.booth] }}
+            </button>
+            <p>最多累積八小時</p></template
+          >
+          <template v-if="modal === '園長'"
+            ><p>
+              阿蔔　Lv.{{ g.level }}　經驗 {{ g.xp }} / {{ xpNeed(g.level) }}
+            </p>
+            完成 {{ g.done }} 張訂單
+
+            <p>
+              下級體力上限 {{ limit(g) + 2 }} · 目前每 {{ interval(g) }} 秒恢復
+              1 點
+            </p></template
+          >
+          <template v-if="modal === '設定'"
+            ><p>SR 樂園 · 4.0　進度只保存在此瀏覽器</p>
+            <label><input type="checkbox" v-model="g.motion" />動畫</label
+            ><label><input type="checkbox" v-model="g.tap" />點選移動</label
+            ><label><input type="checkbox" v-model="g.sound" />音效</label
+            ><input type="range" v-model.number="g.volume" aria-label="音量" />
+            <button v-if="devComplete" @click="devComplete">
+              一鍵完成主線任務</button
+            ><button v-if="devFill" @click="devFill">恢復全部體力</button
+            ><button @click="download">匯出存檔</button
+            ><button @click="reset">重新開始</button
+            ><label
+              >匯入備份<input
+                type="file"
+                accept=".json"
+                @change="restore" /></label
+          ></template>
+          <br v-if="modal !== '背包'" /><button
+            v-if="modal !== '背包'"
+            class="primary"
+            @click="close()"
+          >
+            {{ g.intro ? "返回" : "開始修復" }}
+          </button>
         </section>
       </div>
+      <dialog ref="promptBox" aria-labelledby="paper-question">
+        <img class="abu" :src="abu" alt="阿蔔" />
+        <h2>{{ choice ? "確認操作" : "阿蔔提醒" }}</h2>
+        <p id="paper-question">{{ question }}</p>
+        <form method="dialog">
+          <button v-if="choice" value="no" autofocus>取消</button>
+          <button class="primary" value="yes">
+            {{ choice ? "確定" : "知道了" }}
+          </button>
+        </form>
+      </dialog>
     </section>
   </main>
 </template>
-<style scoped>
-.farm {
-  background: white;
-  display: grid;
-  place-items: center;
-  height: 100dvh;
-  color: #743d28;
-  font-weight: 800;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-.phone {
-  width: min(
-    100vw,
-    460px,
-    calc(
-      (100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 1.92
-    )
-  );
-  height: min(100dvh, 1000px);
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  container-type: size;
-  background: linear-gradient(95deg, #ae3444, #d45045, #ae3244);
-  overflow: hidden;
-  font-size: 14px;
-}
-button {
-  font: inherit;
-  color: inherit;
-  border: 0;
-  padding: 0;
-  background: none;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-button:disabled {
-  opacity: 0.4;
-}
-.sky {
-  flex: 1;
-  position: relative;
-  background: linear-gradient(#76c6f9, #ffe5a4);
-  border-bottom: 1.4cqw solid #873032;
-  margin-bottom: 2cqw;
-}
-.hills {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-header,
-.shelf,
-footer {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0 3cqw;
-}
-header {
-  top: calc(3cqw + env(safe-area-inset-top));
-  color: white;
-  font-size: 3.6cqw;
-  text-shadow: 0 1px 2px #573924;
-}
-header > * {
-  border-radius: 7cqw;
-  padding: 1cqw 2cqw;
-  background: #344568a6;
-  border: 2px solid #fff8;
-  min-width: 21%;
-  text-align: center;
-}
-header button {
-  background: #309f7c;
-  border-color: #ffe897;
-  box-shadow: 0 2px #287565;
-}
-header button:last-child {
-  font-size: 5cqw;
-  min-width: 10%;
-  padding: 0;
-}
-.shelf {
-  bottom: 0;
-  gap: 2cqw;
-  align-items: flex-end;
-  padding-bottom: 1cqw;
-  justify-content: flex-start;
-}
-.tile,
-.farm-order,
-footer div,
-.veil section {
-  position: relative;
-  border-radius: 3cqw;
-  background: #ffebcf;
-  box-shadow:
-    0 1cqw #7e3329,
-    0 1.4cqw 2cqw #64183166,
-    inset 0 0 0 0.5cqw #fffc;
-}
-.tile {
-  width: 14cqw;
-  height: 16cqw;
-  background: linear-gradient(#ffe984, #ffa829);
-  font-size: 2.8cqw;
-}
-.tile svg,
-.tile b {
-  display: block;
-  height: 10cqw;
-  margin: auto;
-}
-.blue {
-  background: linear-gradient(#d7f8ff, #8395ff);
-}
-.blue b {
-  font-size: 9cqw;
-  line-height: 1;
-  color: #48b822;
-  text-shadow: 1px 2px white;
-}
-.farm-order {
-  margin-left: auto;
-  width: 30cqw;
-  max-width: 40cqw;
-  flex: 1;
-  height: 18cqw;
-  background: linear-gradient(#ffd89f 31%, #fff5df 31%);
-  white-space: nowrap;
-}
-.farm-order small {
-  font-size: 2.55cqw;
-  display: block;
-  height: 5cqw;
-}
-.farm-order span {
-  position: relative;
-  display: inline-block;
-  width: 11cqw;
-  height: 11cqw;
-  border-radius: 2cqw;
-  background: #edd0af;
-  margin: 0 0.5cqw;
-}
-.farm-order .ok {
-  background: #94cd50;
-}
-.farm-order span i {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  color: white;
-}
-.farm-order strong {
-  position: absolute;
-  top: -6cqw;
-  right: -1cqw;
-  color: white;
-  background: #51ab32;
-  border: 2px solid white;
-  padding: 0 1cqw;
-  border-radius: 2cqw;
-  font-size: 3cqw;
-}
-.ready {
-  outline: 1cqw solid #c9ff5a;
-}
-.bunny {
-  position: absolute;
-  width: clamp(
-    12cqw,
-    calc(
-      100cqh - 180cqw - env(safe-area-inset-top) - env(safe-area-inset-bottom)
-    ),
-    20cqw
-  );
-  bottom: 93%;
-  left: 50%;
-  transform: translateX(-50%);
-}
-.board {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  grid-template-rows: repeat(9, 1fr);
-  width: 94%;
-  aspect-ratio: 7/9;
-  margin: auto;
-  box-shadow:
-    0 0 0 1.1cqw #ffbc47,
-    0 1.4cqw 0 1cqw #832836,
-    0 2cqw 3cqw #520c29;
-  border-radius: 1cqw;
-  overflow: hidden;
-}
-.board button {
-  background: #f5dfc6;
-  position: relative;
-  touch-action: none;
-  min-width: 0;
-  min-height: 0;
-}
-.board button:nth-child(odd):not(.brick, .seal, .chosen) {
-  background: #eacfb2;
-}
-.board svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  pointer-events: none;
-}
-.board .brick {
-  background: linear-gradient(#ae7781, #965f70);
-  box-shadow:
-    inset 0 0 0 0.6cqw #c88d91,
-    inset 0 1.5cqw #ffffff26,
-    inset 0 -1.5cqw #58213826;
-  border-radius: 1.3cqw;
-}
-.board .brick:after {
-  content: "";
-  position: absolute;
-  top: 46%;
-  left: 0;
-  width: 100%;
-  height: 9%;
-  background: #c88d91;
-}
-.board .seal {
-  background: #dba788;
-}
-.seal svg {
-  filter: brightness(0.82);
-  transform: translateY(-6%) scale(0.9);
-}
-.seal:after {
-  content: "";
-  position: absolute;
-  inset: 61% 1% 0;
-  background: linear-gradient(80deg, #c46d69 48%, #9c4c51 49% 52%, #e38e79 53%);
-  clip-path: polygon(0 0, 32% 15%, 45% 50%, 65% 17%, 100% 0, 100% 100%, 0 100%);
-  border-radius: 1cqw;
-  box-shadow: inset 0 -1cqw #8c494b;
-}
-.board button.chosen {
-  background: #98c849;
-}
-.board .match {
-  box-shadow: inset 0 0 0 1cqw #9cc93f;
-  animation: pulse 1s infinite alternate;
-}
-.board .bolt {
-  inset: auto -3% -3% auto;
-  width: 39%;
-  filter: drop-shadow(0 1px 2px #008eff);
-}
-.pop svg,
-.ready .bunny {
-  animation: jump 0.45s;
-}
-.pop:before {
-  content: "✦";
-  position: absolute;
-  top: 0;
-  left: 5%;
-  color: #ffab00;
-  animation: jump 0.4s;
-}
-@keyframes jump {
-  50% {
-    scale: 1.16;
-    translate: 0 -10%;
-  }
-}
-@keyframes pulse {
-  to {
-    filter: brightness(1.17);
-  }
-}
-.faded {
-  opacity: 0.56;
-}
-.ghost {
-  position: fixed;
-  width: 14cqw;
-  translate: -50% -56%;
-  pointer-events: none;
-  z-index: 4;
-}
-footer {
-  position: relative;
-  gap: 2cqw;
-  padding: 6cqw 3cqw calc(4cqw + env(safe-area-inset-bottom));
-}
-footer > button {
-  background: linear-gradient(#4ab980, #117c64);
-  width: 15cqw;
-  height: 15cqw;
-  border-radius: 50%;
-  color: white;
-  border: 0.8cqw solid #ffd25a;
-  font-size: 7cqw;
-  line-height: 1;
-  box-shadow: 0 1cqw #732c32;
-}
-footer small {
-  display: block;
-  font-size: 2.8cqw;
-  line-height: 1.4;
-}
-footer div {
-  flex: 1;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  font-size: 3.2cqw;
-  height: 15cqw;
-}
-footer div button {
-  color: #b93530;
-}
-.veil {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: #32102188;
-  z-index: 5;
-}
-.veil section {
-  padding: 5cqw;
-  width: 88%;
-  text-align: center;
-  max-height: 90%;
-  overflow: auto;
-  line-height: 1.8;
-}
-.veil button {
-  background: #287d5e;
-  color: white;
-  padding: 2cqw;
-  border-radius: 2cqw;
-  margin: 2cqw 1cqw 0;
-}
-.line,
-.slots {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3cqw;
-}
-.line svg {
-  width: 12cqw;
-}
-.slots {
-  gap: 0;
-}
-.slots button {
-  width: 13cqw;
-  height: 13cqw;
-  padding: 0;
-  background: #ddb286;
-}
-.map {
-  margin: 3cqw auto;
-  display: grid;
-  width: 53cqw;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
-}
-.map i {
-  aspect-ratio: 1;
-}
-.warning {
-  position: absolute;
-  top: 0;
-  background: white;
-}
-.still *,
-.still *:before {
-  animation: none !important;
-}
-
-.mini {
-  vertical-align: middle;
-  width: 5cqw;
-  margin: -1cqw 0;
-}
-.coin {
-  display: inline-block;
-  vertical-align: middle;
-  width: 1em;
-  height: 1em;
-  margin-right: 0.25em;
-  border-radius: 50%;
-  border: 2px solid #ffdd5b;
-  background: linear-gradient(130deg, #fff49a, #ffad14 60%);
-  box-shadow:
-    0 1px #be6922,
-    inset 1px 1px #e79522;
-}
-footer > button svg {
-  display: block;
-  margin: auto;
-  width: 8.6cqw;
-}
-.board .brick {
-  background: linear-gradient(#b57f86, #a56e7e);
-  border-radius: 0.8cqw;
-}
-.board {
-  background: #c88d91;
-}
-.farm-order small {
-  line-height: 5cqw;
-}
-@media (max-aspect-ratio: 1/1) {
-  .farm {
-    background: #ad3641;
-  }
-}
-</style>
+<style scoped src="../assets/css/paper.css"></style>
