@@ -1648,6 +1648,10 @@ nav .kit-get {
   padding-block: 2px;
 }
 .item-detail {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
   flex: 1;
   min-width: 0;
   position: relative;
@@ -1671,7 +1675,7 @@ nav .kit-get {
 .merge .info .item-detail button {
   position: absolute;
   left: -4px;
-  top: -4px;
+  top: 0;
   background: transparent;
   font-size: 28px;
   color: #337e74;

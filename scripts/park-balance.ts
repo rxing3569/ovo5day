@@ -70,9 +70,9 @@ console.log({
 });
 assert(success >= runs * 0.95);
 const g = start(0);
-for (const c of [40, 41]) {
+for (const c of [40]) {
   for (let i = 0; i < 5; i++) {
-    const [lo, hi] = (c === 40 ? cfg.chests : cfg.batteries).ranges[i];
+    const [lo, hi] = cfg.chests.ranges[i];
     let sum = 0,
       high = 0,
       count = 0;
@@ -91,17 +91,37 @@ for (const c of [40, 41]) {
     assert(Math.abs(sum / 100000 - (lo + hi) / 2) < 0.2);
   }
 }
-for (const m of [1, 2]) {
-  g.stage = 5;
-  g.multiplier = m;
+let total = 0;
+for (let j = 0; j < 100000; j++) {
+  const a = box(41, 1);
+  prepareBox(g, a);
+  const counts = values.map(() => 0);
+  assert(a.drops!.length >= 10 && a.drops!.length <= 14);
+  for (const l of a.drops!) counts[l - 1]++;
+  for (let k = 0; k < 4; k++) {
+    counts[k + 1] += Math.floor(counts[k] / 2);
+    counts[k] %= 2;
+  }
+  const n = counts.reduce((sum, c, k) => sum + c * values[k], 0);
+  assert(n >= 100 && n <= 150);
+  total += n;
+}
+console.log("Fully merged stamina", total / 100000);
+for (const [m, , , cost, base] of cfg.multipliers.modes) {
   for (let i = 0; i < 9; i++) {
     const a = item(0, i + 1, true),
       freq = [0, 0, 0];
+    let rare = 0;
     for (let j = 0; j < 100000; j++) {
-      const b = rollDrop(g, a);
-      freq[b.l - m]++;
+      const b = rollDrop(g, a, [Number(m), 1, 0, Number(cost), Number(base)]);
+      if (b.rare) rare++;
+      else freq[b.l - Number(base)]++;
     }
-    const expected = m === 1 ? odds[i].slice(1) : cfg.multipliers.boost[i];
-    freq.forEach((n, j) => assert(Math.abs(n / 1000 - expected[j]) < 0.7));
+    assert(Math.abs(rare / 1000 - cfg.generators.rarePercent) < 0.7);
+    const expected = m === 1 ? odds[i] : cfg.multipliers.boost[i];
+    freq.forEach((n, k) =>
+      assert(Math.abs((n * 100) / (100000 - rare) - expected[k]) < 0.7),
+    );
   }
+  console.log("Verified", m);
 }

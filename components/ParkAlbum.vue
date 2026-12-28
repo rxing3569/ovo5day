@@ -24,10 +24,10 @@ const sections = [
       group("稀有素材", i, 5, false, true),
     ],
   })),
-  ["金錢寶箱", "能量電池"].map((title, i) => ({
+  ["金錢寶箱", "雞腿寶箱"].map((title, i) => ({
     title,
     groups: [
-      group("生成器", 40 + i, 5, true),
+      group("生成器", 40 + i, i ? 1 : 5, true),
       group(i ? "雞腿" : "金幣", 42 + i, 5),
     ],
   })),

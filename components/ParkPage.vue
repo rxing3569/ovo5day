@@ -20,7 +20,6 @@ import {
   ends,
   titles,
   placeBlocks,
-  odds,
   facilityKit,
   kitOptions,
   chooseKit,
@@ -597,7 +596,7 @@ function pick(j: number, from = -1) {
         lucky.value.set(drop.id, drop.l - base);
         setTimeout(() => lucky.value.delete(drop.id), s.motion ? 1460 : 1100);
       }
-      if (s.cells[r]?.rare) tell("✦ 稀有 · " + nameOf(s.cells[r]!));
+
       if (s.motion)
         document
           .querySelector('[data-cell="' + j + '"] .sticker')
@@ -682,7 +681,7 @@ function order(i: number, expected: Item[]) {
   if (performance.now() - lastOrder < 400) return;
   const s = g.value;
   tick();
-  const ids = match(s, expected);
+  const ids = i === -1 ? expected.map((a) => a.id) : match(s, expected);
   const sources = ids.map((id) =>
     document.querySelector(
       '[data-cell="' + s.cells.findIndex((a) => a?.id === id) + '"] img',
@@ -1067,8 +1066,13 @@ function fly(source: number, dest: number) {
               :src="art('gem')"
               alt="寶石"
             />
-            +{{ earned }}</small
-          ><small v-else>EXP　{{ xpToast.to }} / {{ xpToast.total }}</small>
+            +{{ earned }}
+          </small>
+          <small v-else>EXP　{{ xpToast.to }} / {{ xpToast.total }}</small>
+          <small
+            ><img :src="assetRoot + 'paper/bonus41-1.svg'" alt="雞腿寶箱" />
+            +1</small
+          >
         </div>
       </div>
       <div v-if="g.page === 1" class="merge">
@@ -1077,7 +1081,9 @@ function fly(source: number, dest: number) {
             v-for="{ o, i, ids, ready } in cards"
             :key="i"
             :data-order="i"
-            :aria-label="i === 2 ? titles[g.main] : '一般訂單'"
+            :aria-label="
+              i === 2 ? titles[g.main] : i === -1 ? '臨時任務' : '一般訂單'
+            "
             :class="{ ready }"
           >
             <div>
@@ -1086,7 +1092,13 @@ function fly(source: number, dest: number) {
                 :src="
                   assetRoot +
                   'park-faces/' +
-                  String(g.faces[i]).padStart(2, '0') +
+                  String(
+                    i === -1
+                      ? Array.from({ length: 14 }, (_, k) => k + 1).find(
+                          (n) => !g.faces.includes(n),
+                        )
+                      : g.faces[i],
+                  ).padStart(2, '0') +
                   '.png'
                 "
                 alt=""
@@ -1218,24 +1230,15 @@ function fly(source: number, dest: number) {
           <template v-if="picked"
             ><div class="item-detail">
               <button aria-label="查看物品圖鑑" @click="book(picked)">ⓘ</button>
-              <strong>{{ detailName(picked) }} </strong>
-              <small
-                >Lv.{{ picked.l }}／{{ cap(picked) }}
-                <b v-if="picked.l === cap(picked)">MAX 已達最高等級</b></small
+              <strong>{{ detailName(picked) }} Lv{{ picked.l }}</strong>
+              <small v-if="picked.c >= 42"
+                >{{ picked.c === 42 ? "可獲得" : "可恢復" }}
+                {{ picked.faceValue ?? values[picked.l - 1] }}
+                {{ picked.c === 42 ? "金幣" : "雞腿" }}</small
               >
-              <small>{{
-                picked.p
-                  ? (picked.c >= 40
-                      ? "剩餘 " + picked.uses + " 次"
-                      : "稀有 " + odds[picked.l - 1][0] + "%") + " · 再點生成"
-                  : picked.c >= 42
-                    ? "再點領取 " + (picked.faceValue ?? values[picked.l - 1])
-                    : picked.l === cap(picked)
-                      ? "訂單交付"
-                      : picked.rare
-                        ? "稀有素材 · 同階合成"
-                        : "同階合成"
-              }}</small>
+              <small v-else-if="picked.c >= 40"
+                >剩餘 {{ picked.uses }} 次</small
+              >
             </div>
             <button
               class="boost-btn"
@@ -1451,8 +1454,7 @@ function fly(source: number, dest: number) {
             <ParkIcon class="portrait" :piece="target" />
             <h3>{{ nameOf(target) }}</h3>
             <p>
-              由{{ chains[target.c].name
-              }}{{ target.rare ? "稀有" : "普通" }}產出，需
+              由{{ chains[target.c].name }}產出，需
               {{ 2 ** (target.l - 1) }} 件一階素材合成。
             </p>
             <button @click="find">定位物品或合成器</button
@@ -1525,7 +1527,7 @@ function fly(source: number, dest: number) {
           </template>
           <template v-if="modal === '物品圖鑑' && preview">
             <h3>
-              {{ detailName(preview) }} · Lv.{{ preview.l }}／{{ cap(preview) }}
+              {{ detailName(preview) }} Lv{{ preview.l }}
               {{ preview.l === cap(preview) ? "MAX 已達最高等級" : "" }}
             </h3>
             <div class="lineage">
@@ -1549,19 +1551,6 @@ function fly(source: number, dest: number) {
             >
               <ParkIcon :piece="a" />{{ nameOf(a) }} ⓘ
             </button>
-            <p v-if="preview.p && preview.c < 12">
-              稀有 {{ odds[preview.l - 1][0] }}% · Good
-              {{
-                (mode[0] === 1
-                  ? odds[preview.l - 1].slice(1)
-                  : cfg.multipliers.boost[preview.l - 1])[1]
-              }}% · Great
-              {{
-                (mode[0] === 1
-                  ? odds[preview.l - 1].slice(1)
-                  : cfg.multipliers.boost[preview.l - 1])[2]
-              }}%
-            </p>
           </template>
           <template v-if="modal === '寶石與成就'">
             <p>持有 {{ g.gems }} 顆寶石</p>
@@ -1663,7 +1652,7 @@ function fly(source: number, dest: number) {
               <p v-if="g.gems < cfg.economy.refillPrice">
                 還差 {{ cfg.economy.refillPrice - g.gems }} 顆寶石
               </p>
-              完成主線可獲得電池，選取電池後再點一次產出雞腿，再連點同一格雞腿兩次即可領取。</template
+              每次完成設施修復可獲得一個雞腿寶箱，選取寶箱後再點一次產出雞腿，再連點同一格雞腿兩次即可領取。</template
             ></template
           >
           <template v-if="modal === '故事'"

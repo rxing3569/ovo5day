@@ -121,8 +121,6 @@ export function valid(g: Game) {
       int(g.sideDone) &&
       int(g.kitCredits) &&
       g.kitCredits <= g.sideDone &&
-      g.misses.length === 12 &&
-      g.misses.every(int) &&
       int(g.multiplier) &&
       typeof g.music === "boolean" &&
       int(g.musicVolume) &&
@@ -222,7 +220,20 @@ export function migrate(g: Game) {
     v.musicVolume ??= cfg.audio.music;
     v.multiplier ??= 1;
     v.multiplier = activeMode(v)[0];
-    v.misses ??= Array(12).fill(0);
+    delete (v as Game & { misses?: number[] }).misses;
+    // Retire legacy batteries before applying the new one-level cap.
+    const retire = (a: Item | null) => {
+      if (a?.c !== 41) return false;
+      if (a.l > 1) return true;
+      if (!a.drops && a.uses && a.uses <= charges[0])
+        prepareBox(v, a, fraction(a), true);
+      return false;
+    };
+    v.cells = v.cells.map((a) => (retire(a) ? null : a));
+    v.bag = v.bag.filter((a) => !retire(a));
+    v.bonuses = v.bonuses.map((n) => (n === 41 ? 0 : n));
+    v.known = v.known.filter((id) => !/^bonus41-[2-5]$/.test(id));
+    for (let l = 2; l <= 5; l++) delete v.merged["bonus41-" + l];
     v.giftGems ??= v.levelRewards * 5;
     v.legacyLegs ??= v.levelRewards * 20;
     if (Number.isSafeInteger(v.xp) && v.xp >= xpNeed(v.level) && v.xp < 100) {

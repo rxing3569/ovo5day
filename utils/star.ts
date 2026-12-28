@@ -75,7 +75,7 @@ export const interval = (g: Game) =>
     player.recovery - Math.floor(g.level / player.speedStep),
   );
 export const cap = (a: Item) =>
-  a.c >= 40 ? 5 : a.p ? odds.length : a.rare ? 5 : 15;
+  a.c === 41 ? 1 : a.c >= 40 ? 5 : a.p ? odds.length : a.rare ? 5 : 15;
 export const code = (a: Item) =>
   a.c >= 40
     ? "bonus" + a.c + "-" + a.l
@@ -87,7 +87,7 @@ export const nameOf = (a: Item) =>
   a.c >= 40
     ? [
         "迷你木箱 銀扣木箱 黃金寶箱 水晶寶箱 SR 皇家寶箱",
-        "迷你電池 雙芯電池 高效電池 星光蓄電池 SR 能量核心",
+        "雞腿寶箱",
         "單枚金幣 雙枚金幣 金幣小疊 金幣袋 星光金幣山",
         "烤雞腿 雙份雞腿 三支雞腿 四支雞腿 五支雞腿",
       ][a.c - 40].split(" ")[a.l - 1]
@@ -150,7 +150,7 @@ export function start(now = Date.now(), seed = 123) {
       bonus(((Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296),
     ],
     stamina: player.initial,
-    misses: Array<number>(12).fill(0),
+
     multiplier: 1,
     giftGems: 0,
     legacyLegs: 0,
@@ -306,11 +306,12 @@ export function advance(g: Game) {
   }
 }
 function bonus(n: number) {
-  return n < orders.battery ? 41 : n < orders.battery + orders.chest ? 40 : 0;
+  return n < orders.chest ? 40 : 0;
 }
 export function prizes(g: Game, i: number) {
+  if (i === -1) return [];
   return i === 2
-    ? [40, 41].map((c) => box(c, g.main + 1 === ends[g.stage + 1] ? 2 : 1))
+    ? [box(40, g.main + 1 === ends[g.stage + 1] ? 2 : 1)]
     : g.bonuses[i > 2 ? i - 1 : i]
       ? [box(g.bonuses[i > 2 ? i - 1 : i], 1)]
       : [];
@@ -363,11 +364,24 @@ export function syncOrders(g: Game) {
     g.bonuses.push(bonus(random(g)));
   }
 }
+// Derived card never occupies a saved order slot.
+function surplus(g: Game) {
+  const reserved = match(g, g.orders[2]);
+  return owned(g)
+    .filter((a) => a.rare && a.l === cap(a) && !reserved.includes(a.id))
+    .slice(0, 2);
+}
 export function submit(g: Game, i: number, expected = g.orders[i]) {
-  if (expected !== g.orders[i]) return false;
-  const o = g.orders[i];
-  if (!o?.length) return false;
-  const ids = match(g, o);
+  const temporary = i === -1;
+  const o = temporary ? surplus(g) : g.orders[i];
+  if (
+    !o?.length ||
+    (temporary
+      ? o.length !== 2 || !o.every((a, k) => expected?.[k]?.id === a.id)
+      : expected !== o)
+  )
+    return false;
+  const ids = temporary ? o.map((a) => a.id) : match(g, o);
   if (ids.includes(0)) return false;
   g.cells = g.cells.map((a) => (a && ids.includes(a.id) ? null : a));
   g.bag = g.bag.filter((a) => !ids.includes(a.id));
@@ -382,6 +396,8 @@ export function submit(g: Game, i: number, expected = g.orders[i]) {
     else g.cells[j] = a;
   }
   g.done++;
+  if (i !== 2 && ++g.sideDone % orders.kitEvery === 0) g.kitCredits++;
+  if (temporary) return true;
   if (i === 2) {
     g.gems += ends.includes(g.main + 1) ? orders.finalGems : orders.gems;
     g.main++;
@@ -390,7 +406,7 @@ export function submit(g: Game, i: number, expected = g.orders[i]) {
     (n) => !g.faces.includes(n),
   );
   g.faces[i] = choices[Math.floor(random(g) * choices.length)];
-  if (i !== 2 && ++g.sideDone % orders.kitEvery === 0) g.kitCredits++;
+
   g.orders[i] = i === 2 ? mission(g.stage, g.main) : next(g);
   return true;
 }
@@ -403,7 +419,7 @@ export function facilityKit(stage: number) {
     true,
   );
 }
-function giveKit(g: Game, a: Item) {
+function giveItem(g: Game, a: Item) {
   a.id = ++g.seq;
   const j = free(g);
   if (j < 0) g.bag.push(a);
@@ -422,7 +438,7 @@ export function chooseKit(g: Game, c: number) {
   const a = kitOptions(g).find((a) => a.c === c);
   if (!a || !g.kitCredits) return false;
   g.kitCredits--;
-  giveKit(g, a);
+  giveItem(g, a);
   syncOrders(g);
   return true;
 }
@@ -434,36 +450,48 @@ export function repair(g: Game) {
 
   g.stage++;
   advance(g);
+  const chest = box(41, 1);
+  prepareBox(g, chest);
+  giveItem(g, chest);
   unlock(g);
   g.orders[2] = mission(g.stage, g.main);
 
   if (s < 4) {
     const a = item([2, 3, 4, 0][s], 1, true);
-    if (s < 3) giveKit(g, a);
+    if (s < 3) giveItem(g, a);
     for (const level of [2 + s, 4 + s, 9 + s])
       g.pending.push(item(a.c, level, false, ++g.seq));
     placeBlocks(g);
   }
   const gift = facilityKit(s);
-  if (gift) giveKit(g, gift);
+  if (gift) giveItem(g, gift);
   syncOrders(g);
   return true;
 }
 
 // Keep the submission slot stable even when the visible cards change order.
 export function orderCards(g: Game) {
-  return g.orders
+  const extra = surplus(g);
+  const cards = g.orders
     .map((o, i) => {
       const ids = match(g, o);
       const open = true;
       return { o, i, ids, open, ready: open && !ids.includes(0) };
     })
-    .filter((card) => card.o.length)
-    .sort(
-      (a, b) =>
-        Number(b.ready) - Number(a.ready) ||
-        Number(b.i === 2) - Number(a.i === 2),
-    );
+    .filter((card) => card.o.length);
+  if (extra.length === 2)
+    cards.unshift({
+      i: -1,
+      o: extra,
+      ids: extra.map((a) => a.id),
+      open: true,
+      ready: true,
+    });
+  return cards.sort(
+    (a, b) =>
+      Number(b.ready) - Number(a.ready) ||
+      Number(b.i === 2) - Number(a.i === 2),
+  );
 }
 export function mergePairs(g: Game) {
   const pairs: number[][] = [];
@@ -572,12 +600,9 @@ export function activeMode(g: Game) {
   return enabled.find((m) => m[0] === g.multiplier) ?? enabled[0];
 }
 export function rollDrop(g: Game, a: Item, mode = activeMode(g)) {
-  const [chance, ...normal] = odds[a.l - 1];
+  const normal = odds[a.l - 1];
   const [one, two] = mode[0] === 1 ? normal : cfg.multipliers.boost[a.l - 1];
-  const pity =
-    g.stage < generators.earlyStages ? generators.earlyPity : generators.pity;
-  const rare = random(g) * 100 < chance || g.misses[a.c] + 1 >= pity;
-  g.misses[a.c] = rare ? 0 : g.misses[a.c] + 1;
+  const rare = random(g) * 100 < generators.rarePercent;
   const roll = random(g) * 100;
   return item(
     a.c,
@@ -596,8 +621,41 @@ export function fraction(a: Item) {
         a.full
     : a.uses! / charges[a.l - 1];
 }
-export function prepareBox(g: Game, a: Item, portion = 1) {
-  const table = a.c === 40 ? cfg.chests : cfg.batteries;
+// Start with the fully merged result. Splitting preserves its binary value.
+function mergedDrops(units: number) {
+  const drops: number[] = [];
+  for (let level = 5; level >= 1; level--) {
+    const size = 2 ** (level - 1);
+    while (units >= size) {
+      drops.push(level);
+      units -= size;
+    }
+  }
+  return drops;
+}
+export function prepareBox(g: Game, a: Item, portion = 1, legacy = false) {
+  if (a.c === 41 && !legacy) {
+    const draw = ([lo, hi]: number[]) =>
+      lo + Math.floor(random(g) * (hi - lo + 1));
+    const drops = mergedDrops(draw(cfg.drumstickBox.units)),
+      count = draw(cfg.drumstickBox.pieces);
+    while (drops.length < count) {
+      const k = Math.floor(random(g) * drops.filter((l) => l > 1).length);
+      const l = drops.splice(k, 1)[0] - 1;
+      drops.push(l, l);
+      drops.sort((a, b) => b - a);
+    }
+    for (let i = drops.length - 1; i > 0; i--) {
+      const j = Math.floor(random(g) * (i + 1));
+      [drops[i], drops[j]] = [drops[j], drops[i]];
+    }
+    a.drops = drops;
+    a.denominations = [...values];
+    a.uses = drops.length;
+    a.full = drops.reduce((n, l) => n + values[l - 1], 0);
+    return;
+  }
+  const table = a.c === 40 ? cfg.chests : cfg.legacyBatteries;
   const [min, max] = table.ranges[a.l - 1],
     weights = table.weights[a.l - 1];
   a.full = min + Math.floor(random(g) * (max - min + 1));
@@ -624,7 +682,9 @@ function checkConfig() {
     Math.abs(r.reduce((x, y) => x + y, 0) - 100) < 1e-6;
   must(
     odds.length === 9 &&
-      odds.every(([p, ...r]) => p >= 0 && p <= 100 && weights(r)) &&
+      generators.rarePercent >= 0 &&
+      generators.rarePercent <= 100 &&
+      odds.every(weights) &&
       cfg.multipliers.boost.length === 9 &&
       cfg.multipliers.boost.every(weights),
     "odds",
@@ -635,7 +695,26 @@ function checkConfig() {
       values.every((n) => Number.isInteger(n) && n > 0),
     "values",
   );
-  for (const t of [cfg.chests, cfg.batteries])
+  const {
+    units: [lo, hi],
+    pieces: [min, max],
+    recovery: [low, high],
+  } = cfg.drumstickBox;
+  must(
+    [lo, hi, min, max, low, high].every(Number.isSafeInteger) &&
+      lo > 0 &&
+      lo <= hi &&
+      hi <= 1024 &&
+      min <= max &&
+      max <= lo,
+    "雞腿寶箱",
+  );
+  for (let n = lo; n <= hi; n++) {
+    const drops = mergedDrops(n),
+      total = drops.reduce((sum, l) => sum + values[l - 1], 0);
+    must(drops.length <= min && total >= low && total <= high, "雞腿合成總值");
+  }
+  for (const t of [cfg.chests, cfg.legacyBatteries])
     must(
       t.ranges.length === 5 &&
         t.ranges.every(
@@ -684,10 +763,7 @@ function checkConfig() {
   );
   must(
     cfg.board.initial.length === size &&
-      orders.battery + orders.chest <= 1 &&
-      [orders.rare, orders.extra, orders.chest, orders.battery].every(
-        (p) => p >= 0 && p <= 1,
-      ),
+      [orders.rare, orders.extra, orders.chest].every((p) => p >= 0 && p <= 1),
     "棋盤及訂單",
   );
 }

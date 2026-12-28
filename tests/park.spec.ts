@@ -294,8 +294,9 @@ test("生成器首次點選只顯示詳情，再點才連續生成", async ({ pa
   await gen.tap();
   await expect(gen).toHaveClass(/chosen/);
   await expect(p.locator(".info")).toContainText("工程工具箱");
-  await expect(p.locator(".info")).toContainText("Lv.1／9");
-  await expect(p.locator(".info")).toContainText("再點生成");
+  await expect(p.locator(".item-detail strong")).toHaveText("工程工具箱 Lv1");
+  await expect(p.locator(".item-detail")).not.toContainText(/稀有|%|／/);
+  await expect(p.locator(".info")).not.toContainText("再點生成");
   await expect(p.locator(".energy")).toHaveText("100/100");
   await expect(pieces).toHaveCount(count);
   await gen.tap();
@@ -363,5 +364,65 @@ test("圖鑑連動保留選取，音樂開關獨立保存", async ({ page: p }) 
   await expect(p.getByRole("switch", { name: "音效" })).toHaveAttribute(
     "aria-checked",
     "true",
+  );
+});
+test("滿階臨時訂單交付後釋放棋盤並消失", async ({ page: p }) => {
+  await p.goto("http://127.0.0.1:3005/park/");
+  await p.getByText("開始修復").click();
+  await p.addInitScript(() => {
+    const g = JSON.parse(localStorage.getItem("starpark:v11")!);
+    g.rev = 9999;
+    g.cells[35] = { c: 0, l: 5, rare: true, p: false, id: ++g.seq };
+    g.bag.push({ c: 1, l: 5, rare: true, p: false, id: ++g.seq });
+    localStorage.setItem("starpark:v10", JSON.stringify(g));
+  });
+  await p.reload();
+  const card = p.locator('[data-order="-1"]');
+  await expect(card).toContainText("490");
+  await card.locator(".primary").click();
+  await expect(card).toHaveCount(0);
+  await expect(p.locator('[data-cell="35"]')).toHaveAttribute(
+    "aria-label",
+    "空格",
+  );
+  await expect(p.locator("header")).toContainText("690");
+});
+test("舊版雞腿箱不補體力，詳情只列名稱及目前等級", async ({ page: p }) => {
+  await p.goto("http://127.0.0.1:3005/park/");
+  await p.getByText("開始修復").click();
+  await p.addInitScript(() => {
+    const g = JSON.parse(localStorage.getItem("starpark:v11")!);
+    g.cells[47].l = 2;
+    g.cells[35] = {
+      id: ++g.seq,
+      c: 41,
+      l: 4,
+      p: true,
+      uses: 2,
+      drops: [2, 4],
+      full: 44,
+    };
+    g.known.push("bonus41-4");
+    Object.assign(g, { rev: 9999, intro: 5 });
+    localStorage.setItem("starpark:v10", JSON.stringify(g));
+  });
+  await p.reload();
+  await p.locator('[data-cell="47"]').tap();
+  await expect(p.locator(".item-detail strong")).toHaveText("工程工具箱 Lv2");
+  await expect(p.locator(".item-detail small")).toHaveCount(0);
+  await expect(p.locator(".energy")).toHaveText("100/100");
+  await expect(p.locator('[data-cell="35"]')).toHaveAttribute(
+    "aria-label",
+    "空格",
+  );
+  await p.getByLabel("樂園", { exact: true }).click();
+  await p.getByLabel("收藏", { exact: true }).click();
+  await p.locator(".tabs button").last().click();
+  const article = p.locator(".album article").filter({ hasText: "雞腿寶箱" });
+  await expect(article.locator(".tiles").first().locator("button")).toHaveCount(
+    1,
+  );
+  await expect(article.locator(".tiles").last().locator("button")).toHaveCount(
+    5,
   );
 });

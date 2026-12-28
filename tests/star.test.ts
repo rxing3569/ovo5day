@@ -129,7 +129,8 @@ test("合成器升級，滿位獎勵不丟失", () => {
   for (let i = 0; i < 63; i++)
     if (!g.cells[i]) g.cells[i] = item(0, 1, false, ++g.seq);
   repair(g);
-  assert.equal(g.bag[0].c, 2);
+  assert(g.bag.some((a) => a.c === 2));
+  assert.equal(g.bag.filter((a) => a.c === 41).length, 1);
 });
 test("產出可落在所有開放空格，固定種子可重播", () => {
   const seen = new Set<number>();
@@ -198,7 +199,6 @@ test("每階十萬次抽樣", () => {
     let rare = 0;
     const counts = [0, 0, 0];
     for (let i = 0; i < 100000; i++) {
-      g.misses[0] = 0;
       const j = produce(g, 47) as number;
       const a = g.cells[j]!;
       rare += Number(a.rare);
@@ -206,12 +206,12 @@ test("每階十萬次抽樣", () => {
       g.cells[j] = null;
     }
     const row = odds[level - 1];
-    assert(Math.abs(rare / 1000 - row[0]) < 1);
+    assert(Math.abs(rare / 1000 - 15) < 1);
     counts.forEach((n, i) =>
-      assert(row[i + 1] ? Math.abs(n / 1000 - row[i + 1]) < 1 : n === 0),
+      assert(row[i] ? Math.abs(n / 1000 - row[i]) < 1 : n === 0),
     );
-    assert(level >= 4 || counts[1] === 0);
-    assert(level >= 7 || counts[2] === 0);
+    assert(counts[1] > 0);
+    assert(level >= 3 === counts[2] > 0);
   }
 });
 test("體力離線恢復、餘秒、升級和速度上限", () => {
@@ -234,16 +234,14 @@ test("體力離線恢復、餘秒、升級和速度上限", () => {
   assert.equal(g.stamina, limit(g));
   assert.equal(g.elapsed, 0);
 });
-test("零體力可產能量球，合成保留剩餘比例", () => {
+test("零體力可產雞腿，寶箱不能升階", () => {
   const g = start();
   g.stamina = 0;
   g.cells[35] = box(41, 1, ++g.seq);
   g.cells[36] = box(41, 1, ++g.seq);
   const j = produce(g, 35) as number;
-  assert.equal(redeem(g, j), 1);
-  assert.equal(g.stamina, 1);
-  move(g, 35, 36);
-  assert(g.cells[36]?.drops?.length);
+  assert(redeem(g, j) > 0);
+  assert.equal(move(g, 35, 36), "最高階");
   assert(valid(g));
   g.cells[35] = item(42, 5, false, ++g.seq);
   assert.equal(redeem(g, 35), 32);
@@ -425,7 +423,7 @@ test("測試模式生成不耗體力，零體力仍可生成", () => {
   g.unlimited = false;
   assert.equal(produce(g, 47), "雞腿不足");
 });
-test("雙倍成本、保底、寶箱隔離與舊檔待領", async () => {
+test("雙倍成本、寶箱隔離與舊檔待領", async () => {
   const { activeMode, prepareBox } = await import("../utils/star");
   const g = start();
   g.multiplier = 2;
@@ -434,10 +432,10 @@ test("雙倍成本、保底、寶箱隔離與舊檔待領", async () => {
   g.stamina = 1;
   assert.equal(produce(g, 47), "雞腿不足");
   g.stamina = 2;
-  g.misses[0] = 11;
+
   const j = produce(g, 47) as number;
-  assert(g.cells[j]?.rare && g.cells[j]!.l >= 2);
-  assert.equal(g.misses[0], 0);
+  assert(g.cells[j]!.l >= 2);
+
   assert.equal(g.stamina, 0);
   g.cells[j] = box(40, 3, ++g.seq);
   prepareBox(g, g.cells[j]!);
@@ -464,7 +462,7 @@ test("寶箱開到一半重讀，剩餘掉落與總值不變", async () => {
   const { prepareBox } = await import("../utils/star");
   for (const c of [40, 41]) {
     const g = start();
-    const a = box(c, 5, ++g.seq);
+    const a = box(c, c === 41 ? 1 : 5, ++g.seq);
     g.cells[47] = a;
     prepareBox(g, a);
     const first = produce(g, 47) as number;
@@ -479,4 +477,58 @@ test("寶箱開到一半重讀，剩餘掉落與總值不變", async () => {
     }
     assert.equal(total, a.full);
   }
+});
+test("跨系列滿階臨時任務可連續交付，舊卡不能重送", async () => {
+  const { orderCards } = await import("../utils/star");
+  const g = start();
+  const extra = () => orderCards(g).find((a) => a.i === -1);
+  g.cells[35] = item(0, 5, false, ++g.seq, true);
+  assert(!extra());
+  for (let i = 1; i <= 3; i++) g.bag.push(item(i, 5, false, ++g.seq, true));
+  const card = extra()!;
+  assert(submit(g, -1, card.o));
+  assert.equal(g.coins, 690);
+  assert.equal(g.cells[35], null);
+  assert(!submit(g, -1, card.o));
+  assert(submit(g, -1, extra()!.o));
+  assert(!extra());
+  assert.equal(g.sideDone, 2);
+  assert(valid(g));
+});
+test("舊高階箱移除且不補體力", () => {
+  const g = start();
+  g.bag.push({ ...box(41, 4, ++g.seq), uses: 2, drops: [2, 4], full: 44 });
+  g.known.push("bonus41-4");
+  const n = migrate(g);
+  assert(valid(n));
+  assert.equal(n.stamina, 100);
+  assert.equal(n.bag.length, 0);
+  assert(!n.known.includes("bonus41-4"));
+  assert.equal(migrate(n).stamina, 100);
+});
+test("訂單和單獨升級不送雞腿寶箱，未升級的設施通關也送一箱", async () => {
+  const { prizes, owned } = await import("../utils/star");
+  const g = start();
+  assert.deepEqual(
+    prizes(g, 2).map((a) => a.c),
+    [40],
+  );
+  g.level = 5;
+  const boxes = () => owned(g).filter((a) => a.c === 41);
+  advance(g);
+  assert.equal(boxes().length, 0);
+  advance(g);
+  assert.equal(boxes().length, 0);
+  g.main = g.done = 3;
+  g.orders[2] = [];
+  assert(repair(g));
+  assert.equal(g.level, 6);
+  assert.equal(boxes().length, 1);
+  const [gift] = boxes();
+  assert.equal(gift.l, 1);
+  assert(gift.uses! >= 10 && gift.uses! <= 14);
+  assert.deepEqual(
+    owned(migrate(g)).find((a) => a.id === gift.id)?.drops,
+    gift.drops,
+  );
 });

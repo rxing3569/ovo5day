@@ -617,7 +617,7 @@ export function cutCollection({
     save(
       "bonus41-" + (i + 1),
       [
-        cell,
+        at(chest,50,60,.87)+at(drumstick,50,32,.67),
         trio(cell, 2),
         trio(cell, 3),
         d(50, 50, 41, ice) + at(cell, 50, 50, 0.82),
