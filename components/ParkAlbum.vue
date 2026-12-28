@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { chains, item, code, nameOf } from "~/utils/star";
+import { cfg, chains, item, code, nameOf } from "~/utils/star";
 const props = defineProps<{ known: string[]; claimed: string[] }>();
 defineEmits<{
   collect: [source: EventTarget | null, key?: string];
@@ -49,7 +49,8 @@ const fresh = computed(
         :disabled="!fresh.size"
         @click="$emit('collect', $event.currentTarget)"
       >
-        一鍵領取 <img :src="gem" alt="寶石" /> {{ fresh.size }}
+        一鍵領取 <img :src="gem" alt="寶石" />
+        {{ fresh.size * cfg.achievements.book }}
       </button>
     </div>
     <div class="sheets" :key="tab">

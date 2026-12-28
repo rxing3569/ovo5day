@@ -318,47 +318,6 @@ const makers = [
         '" stroke-width="7"/>',
     ),
 ];
-makers.forEach((maker, c) => {
-  for (let l = 1; l <= 9; l++) {
-    const tier = Math.floor((l - 1) / 3),
-      step = (l - 1) % 3;
-    const trim = [N, "#4f997e", "#edac2a"][tier];
-    const base = tier
-      ? rect(9, 75, 82, 16, trim, 7) + rect(17, 79, 66, 4, W)
-      : "";
-    const halo =
-      tier === 2 ? star(83, 25, Y) + (l === 9 ? star(16, 28, Y) : "") : "";
-    const tab = step
-      ? rect(8, 46, 22, 35, trim, 8) +
-        dot(19, 68, 6, W) +
-        (step === 2 ? dot(19, 54, 6, Y) : "")
-      : "";
-    const top =
-      tier === 1
-        ? path("M10 41V14H37L26 23L37 32H17V41Z", G)
-        : tier === 2
-          ? path("M32 8L43 14L50 5L57 14L68 8L64 24H36Z", "#efab2b") +
-            dot(50, 17, 4, l === 9 ? "#9e51ba" : R)
-          : "";
-    const scale = [0.78, 0.87, 0.94, 0.78, 0.82, 0.88, 0.78, 0.83, 0.89][l - 1];
-    save(
-      "G" + String(c + 1).padStart(2, "0") + "_P0" + l,
-      halo +
-        base +
-        '<g transform="translate(' +
-        50 * (1 - scale) +
-        " " +
-        85 * (1 - scale) +
-        ") scale(" +
-        scale +
-        ')">' +
-        maker +
-        "</g>" +
-        top +
-        tab,
-    );
-  }
-});
 for (let i = 0; i < 4; i++) {
   const hair = [W, H, N, "#ddd1b8"][i];
   save(
@@ -665,39 +624,18 @@ for (let c = 0; c < 5; c++) {
         (i === 4 ? path("M30 18L25 6L41 11L50 5L60 11L75 6L70 18Z", Y) : ""),
     ),
   ][c];
-  rare.forEach((art, i) => save(id + "_R0" + (i + 1), art));
-  for (let i = 0; i < 7; i++) {
-    const color = [accent, G, B, R, N, D, "#8565a7"][i],
-      badge = [
-        gear(50, 50),
-        rect(33, 40, 34, 11, H) +
-          rect(30, 54, 18, 10, H) +
-          rect(51, 54, 18, 10, H),
-        path("M50 31Q15 67 50 69Q85 67 50 31", B),
-        path("M53 28L32 55H47L42 72L68 43H52Z", Y),
-        star(50, 49, R),
-      ][c];
-    let art =
-      rect(15, 33, 70, 45, color, 6) +
-      rect(22, 37, 56, 31, W) +
-      rect(11, 71, 78, 9, D);
-    if (i < 3)
-      art +=
-        rect(12, 25, 76, 10, accent) +
-        repeat(2, (j) => dot(26 + j * 48, 82, 7, D)) +
-        repeat(i + 1, (j) => rect(21 + j * 19, 12, 14, 14, color));
-    else
-      art +=
-        path("M9 34L50 " + (23 - (i - 3) * 5) + "L91 34Z", accent) +
-        rect(10, 30, 80, 7, Y) +
-        repeat(i - 2, (j) => dot(26 + j * 15, 75, 3, Y)) +
-        (i >= 5 ? rect(72, 11, 9, 20, H) : "") +
-        (i === 6 ? star(50, 16, Y) : "");
+  rare.forEach((art, i) =>
     save(
-      id + "_I" + String(i + 9).padStart(2, "0"),
-      art + '<g transform="translate(18 20) scale(.64)">' + badge + "</g>",
-    );
-  }
+      id + "_R0" + (i + 1),
+      group(
+        i % 2 ? 8 : -8,
+        art.replaceAll(
+          Y,
+          ["#fbc32e", "#ff743d", "#bf77e5", "#ff893d", "#ffd946"][c],
+        ),
+      ),
+    ),
+  );
 }
 
 // Sesame drumstick, layered like the paper stickers on the board.
@@ -1032,58 +970,6 @@ rides.forEach(([, name, c], i) => {
           : star(82, 19, Y)),
     );
 });
-for (let c = 5; c <= 11; c++) {
-  const id = "G" + String(c + 1).padStart(2, "0"),
-    paint = [R, "#ea92b3", B, H, G, "#a987bf", "#5fafa7"][c - 5];
-  const mark = [
-    repeat(5, (k) => dot(27 + 11 * k, 30 + 6 * (k % 2), 11, k % 2 ? W : Y)) +
-      path("M18 40H82L70 81H30Z", R) +
-      repeat(3, (k) => rect(31 + 15 * k, 42, 6, 36, W)),
-    rect(47, 40, 6, 49, H) + dot(50, 36, 27, paint) + dot(38, 26, 9, W),
-    path("M26 40H74L50 89Z", Y) + dot(50, 37, 25, paint) + dot(46, 17, 9, R),
-    group(
-      -35,
-      rect(11, 27, 78, 49, Y, 22) +
-        rect(8, 41, 84, 18, R, 9) +
-        stroke("M18 49q8-12 16 0t16 0t16 0t16 0", W, 4),
-    ),
-    rect(56, 9, 6, 40, R) +
-      path("M21 29H79L70 85H30Z", paint) +
-      rect(17, 26, 66, 9, B) +
-      dot(51, 55, 15, Y),
-    dot(50, 50, 38, R) +
-      dot(50, 50, 29, W) +
-      dot(50, 50, 20, R) +
-      dot(50, 50, 9, Y),
-    dot(50, 50, 36, G) +
-      dot(50, 50, 26, W) +
-      rect(45, 16, 10, 68, R) +
-      star(50, 19, Y),
-  ][c - 5];
-  const badge = '<g transform="translate(25 25) scale(.5)">' + mark + "</g>";
-  for (const kind of ["I", "R"])
-    for (let n = 1; n <= (kind === "I" ? 15 : 5); n++) {
-      const panel = [L, B, Y, R, G, N, "#ab87bd", H][(n - 1) % 8];
-      const body =
-        rect(17, 33, 66, 48, panel, 9) + rect(12, 74, 76, 10, D) + badge;
-      const can =
-        path("M9 36L21 14H79L91 36Z", paint) +
-        repeat(7, (k) => rect(10 + 11 * k, 31, 11, 11, k % 2 ? W : paint));
-      const art =
-        kind === "R"
-          ? rect(21, 25, 58, 58, panel, 13) +
-            rect(28, 16, 44, 15, paint) +
-            star(49, 53, Y) +
-            repeat(n, (k) => dot(31 + k * 9, 74, 3, W))
-          : n <= 4
-            ? mark + repeat(n - 1, (k) => star(18 + k * 26, 18, Y))
-            : body +
-              (n >= 9 ? can : rect(12, 24, 76, 12, paint)) +
-              (n >= 13 ? star(50, 15, Y) : "") +
-              repeat(1 + ((n - 5) % 4), (k) => dot(26 + 16 * k, 80, 4, Y));
-      save(id + "_" + kind + String(n).padStart(2, "0"), art);
-    }
-}
 save(
   "welcome-gate",
   repeat(
@@ -1119,3 +1005,68 @@ save(
         "</g>",
     ),
 );
+
+import { cutCollection } from "./collection.mjs";
+cutCollection({
+  save,
+  makers,
+  items,
+  drumstick,
+  rect,
+  dot,
+  path,
+  repeat,
+  group,
+  star,
+  stroke,
+});
+// Build separate torn paper facades and lit park attractions.
+for (let k = 0; k < 26; k++) {
+  const site = k === 1 ? 2 : k === 2 ? 1 : k;
+  const file = k === 0 ? "welcome-gate" : "site" + site + "-2";
+  let raw = readFileSync("public/paper/" + file + ".svg", "utf8");
+  const art = raw.slice(
+    raw.indexOf('id="art">') + 9,
+    raw.indexOf("</g></defs>"),
+  );
+  const green = repeat(3, (i) =>
+    group(
+      i * 6 - 5,
+      path("M9 83Q6 64 17 74Q19 50 24 73Q45 60 30 83Z", i % 2 ? G : L),
+    ),
+  );
+  const tilt = group(
+    k % 2 ? 9 : -8,
+    art.replace(
+      /#[0-9a-fA-F]{6}/g,
+      (m) =>
+        ["#9b8372", "#b8a995", "#947965", "#cec2ad", "#827b72", "#75685c"][
+          parseInt(m.slice(1), 16) % 6
+        ],
+    ),
+  );
+  const torn =
+    '<clipPath id="torn"><path d="M4 88L4 5H27L32 34L41 21L45 42L52 11L94 6L93 43L76 51L85 59L94 63V89Z"/></clipPath><g clip-path="url(#torn)">' +
+    tilt +
+    "</g>";
+  const wreck =
+    torn +
+    stroke("M62 28L54 43L67 48L59 67", D, 2) +
+    group(19, rect(22, 54, 59, 9, H) + dot(26, 58, 2, D) + dot(76, 58, 2, D)) +
+    green;
+  const barrier =
+    rect(49, 68, 5, 21, D) +
+    rect(81, 68, 5, 21, D) +
+    rect(43, 65, 48, 12, Y) +
+    repeat(4, (i) => path("M" + (44 + 11 * i) + " 77l6-12h5l-6 12Z", D));
+  const bulbs = repeat(7, (i) =>
+    dot(20 + i * 10, 76 + 4 * Math.sin((i * Math.PI) / 6), 2.5, i % 2 ? W : Y),
+  );
+  const shine = star(17, 22, Y) + star(83, 15, "#fff197");
+  [
+    wreck + group(-15, rect(40, 70, 47, 6, N)),
+    wreck + barrier,
+    art + bulbs,
+    art + bulbs + shine,
+  ].forEach((s, t) => save("ride-" + k + "-" + t, s));
+}

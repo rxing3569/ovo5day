@@ -12,7 +12,13 @@ test("入口修復、存檔與手機操作", async ({ page: p }) => {
   await p.getByText("開始修復").click();
   const cell = (i: number) => p.locator('[data-cell="' + i + '"]');
   await expect(p.locator(".skip-main")).toHaveCount(0);
+  await expect(p.locator(".park-tip")).toHaveCount(0);
+  const empty = p.locator('.grid [aria-label="空格"]:not(.wild)').first();
+  await cell(37).dragTo(empty);
+  await expect(p.locator(".park-tip")).toHaveCount(0);
+  await p.getByText("撤銷", { exact: true }).click();
   await cell(37).dragTo(cell(38));
+  await expect(p.locator(".park-tip")).toHaveCount(0);
   await p.locator(".orders .primary").first().click();
   await expect(p.locator(".xp-toast")).toHaveCount(0);
   await p.locator(".info button").last().click();
@@ -134,7 +140,9 @@ test("完成入口修復後原物品保留，新增清潔障礙物", async ({ pa
   await p.locator(".parkview .primary").click();
   await p.locator("dialog .primary").click();
   await p.locator(".veil .primary").click();
-  await expect(p.locator(".xp-toast")).toContainText("經驗值 +1");
+  await expect(p.locator(".xp-toast")).toContainText("升級");
+  await expect(p.locator("header .gem")).toHaveText("5");
+  await expect(p.locator("header .energy")).toHaveText("150/102");
   await expect(p.locator(".parkview h2")).toHaveText("擦亮青蘋果票窗");
   await p.locator("nav button").nth(1).click();
   await expect(p.locator(".grid .wild:not(.brick)")).toHaveCount(15);
@@ -227,6 +235,7 @@ test("直接產出的二階和三階素材提示", async ({ page: p }) => {
   for (const word of ["Good", "Great"]) {
     await p.reload();
     await p.locator('[data-cell="47"]').tap();
+    await p.locator('[data-cell="47"]').tap();
     await expect(p.locator(".drop-grade")).toHaveText(word, { timeout: 1400 });
   }
 });
@@ -257,7 +266,8 @@ test("無限雞腿開關跨重整生效，關閉後恢復扣除", async ({ page:
   await p.getByText("開始修復").click();
   const toggle = async () => {
     await p.getByLabel("設定", { exact: true }).click();
-    await expect(p.getByRole("switch")).toHaveCount(4);
+    for (const name of ["無限雞腿模式", "動畫", "點選移動", "音效", "背景音樂"])
+      await expect(p.getByRole("switch", { name, exact: true })).toBeVisible();
     await p.getByRole("switch", { name: "無限雞腿模式" }).click();
     await p.getByText("返回", { exact: true }).click();
   };
@@ -266,6 +276,7 @@ test("無限雞腿開關跨重整生效，關閉後恢復扣除", async ({ page:
   await expect(p.locator(".energy")).toHaveText("∞");
   const gen = p.locator('[data-cell="47"]');
   await gen.tap();
+  await gen.tap();
   await expect(
     p.getByRole("button", { name: "收納", exact: true }),
   ).toHaveCount(0);
@@ -273,4 +284,84 @@ test("無限雞腿開關跨重整生效，關閉後恢復扣除", async ({ page:
   await expect(p.locator(".energy")).toHaveText("100/100");
   await gen.tap();
   await expect(p.locator(".energy")).toHaveText("99/100");
+});
+test("生成器首次點選只顯示詳情，再點才連續生成", async ({ page: p }) => {
+  await p.goto("http://127.0.0.1:3005/park/");
+  await p.getByText("開始修復").click();
+  const gen = p.locator('[data-cell="47"]');
+  const pieces = p.locator(".grid .sticker");
+  const count = await pieces.count();
+  await gen.tap();
+  await expect(gen).toHaveClass(/chosen/);
+  await expect(p.locator(".info")).toContainText("工程工具箱");
+  await expect(p.locator(".info")).toContainText("Lv.1／9");
+  await expect(p.locator(".info")).toContainText("再點生成");
+  await expect(p.locator(".energy")).toHaveText("100/100");
+  await expect(pieces).toHaveCount(count);
+  await gen.tap();
+  await gen.tap();
+  await expect(p.locator(".energy")).toHaveText("98/100");
+  await expect(pieces).toHaveCount(count + 2);
+  await p.locator('.grid [aria-label="建築材料推車 Lv.1"]').tap();
+  await expect(p.locator(".energy")).toHaveText("98/100");
+});
+test("拱門修復後可略過演出、雙倍跨生成器與重整", async ({ page: p }) => {
+  await p.goto("http://127.0.0.1:3005/park/");
+  await p.getByText("開始修復").click();
+  await p.addInitScript(() => {
+    if (sessionStorage.arch) return;
+    sessionStorage.arch = "yes";
+    const g = JSON.parse(localStorage.getItem("starpark:v11")!);
+    Object.assign(g, {
+      stage: 4,
+      main: 20,
+      done: 20,
+      rev: 5000,
+      level: 5,
+      coins: 1000,
+      page: 0,
+      intro: 5,
+    });
+    g.orders[2] = [];
+    localStorage.setItem("starpark:v10", JSON.stringify(g));
+  });
+  await p.reload();
+  await p.locator(".parkview .primary").click();
+  await p.locator("dialog .primary").click();
+  await p.locator(".skip-build").click();
+  await expect(p.locator(".veil")).toContainText("已解鎖 ×2");
+  await p.locator(".veil .primary").click();
+  await p.getByLabel("合成", { exact: true }).click();
+  await p.locator('[data-cell="47"]').tap();
+  await p.locator(".boost-btn").tap();
+  await p.reload();
+  const cart = p.locator('.grid [aria-label="建築材料推車 Lv.1"]').first();
+
+  await cart.tap();
+  await expect(p.locator(".boost-btn")).toContainText("×2");
+  await cart.tap();
+  await expect(p.locator(".energy")).toHaveText("98/108");
+});
+test("圖鑑連動保留選取，音樂開關獨立保存", async ({ page: p }) => {
+  await p.goto("http://127.0.0.1:3005/park/");
+  await p.getByText("開始修復").click();
+  await p.locator('[data-cell="47"]').tap();
+  await p.getByLabel("查看物品圖鑑").tap();
+  await expect(p.locator(".lineage button")).toHaveCount(9);
+  await p.locator(".related").last().tap();
+  await expect(p.locator(".lineage button")).toHaveCount(5);
+  await p.locator(".lineage button").last().tap();
+  await expect(p.locator(".veil h3")).toContainText("MAX");
+  await p.locator(".veil .primary").tap();
+  await expect(p.locator('[data-cell="47"]')).toHaveClass(/chosen/);
+  await p.getByLabel("設定", { exact: true }).tap();
+  const music = p.getByRole("switch", { name: "背景音樂" });
+  await music.tap();
+  await p.reload();
+  await p.getByLabel("設定", { exact: true }).tap();
+  await expect(music).toHaveAttribute("aria-checked", "false");
+  await expect(p.getByRole("switch", { name: "音效" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
 });

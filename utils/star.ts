@@ -2,28 +2,17 @@ import { entryNames } from "../data/paper";
 import rides from "../data/rides.json";
 import chains from "../data/chains.json";
 export { chains };
+import cfg from "../data/game-config.json";
+export { cfg };
+const { player, economy, orders, facilities, generators } = cfg;
 export const jobs = [...entryNames],
-  cost = [20, 50, 80, 100, 150],
-  // rare %, level 1 %, level 2 %, level 3 %
-  odds = [
-    [10, 100, 0, 0],
-    [11, 100, 0, 0],
-    [12, 100, 0, 0],
-    [13, 95, 5, 0],
-    [14, 90, 10, 0],
-    [15, 85, 15, 0],
-    [16, 77, 20, 3],
-    [18, 69, 25, 6],
-    [20, 60, 30, 10],
-  ],
-  expand = (capacity: number) => (capacity - 7) * 10;
+  cost = facilities.cost,
+  odds = generators.odds,
+  expand = (capacity: number) =>
+    (capacity - cfg.inventory.size + 1) * cfg.inventory.step;
 export const size = 63;
 const oldBuried = [0, 2, 4, 6, 10, 15, 19, 24, 28, 30, 32, 34];
-export const buried = [0, 6, 56, 62, 10, 15, 19, 22, 28, 34, 46, 51];
-export const soil = [
-  14, 20, 42, 48, 8, 12, 50, 54, 7, 13, 49, 55, 2, 4, 58, 60, 1, 5, 57, 61, 21,
-  27, 53,
-];
+export const { buried, soil } = cfg.board;
 const oldSoil = Array.from({ length: 35 }, (_, i) => 34 - i).filter(
   (i) => !oldBuried.includes(i),
 );
@@ -42,7 +31,7 @@ export const need = (i: number) =>
   buried.includes(i)
     ? 999
     : soil.includes(i)
-      ? 1 + Math.floor(soil.indexOf(i) / 5)
+      ? 1 + Math.floor(soil.indexOf(i) / cfg.board.batch)
       : 0;
 export type Item = {
   id: number;
@@ -51,6 +40,10 @@ export type Item = {
   p: boolean;
   rare?: boolean;
   uses?: number;
+  denominations?: number[];
+  faceValue?: number;
+  drops?: number[];
+  full?: number;
 };
 export const item = (
   c: number,
@@ -66,28 +59,21 @@ export const item = (
   rare,
 });
 export const charges = [3, 7, 15, 32, 68],
-  values = [1, 3, 7, 15, 32];
+  values = economy.values;
 export const box = (c: number, l: number, id = 0): Item => ({
   ...item(c, l, true, id),
   uses: charges[l - 1],
 });
-export const xpNeed = (l: number) =>
-  l <= 5
-    ? 2
-    : l <= 10
-      ? 3
-      : l <= 20
-        ? 4
-        : l <= 40
-          ? 5
-          : l <= 60
-            ? 6
-            : l <= 100
-              ? 8
-              : 10;
-export const limit = (g: Game) => 98 + 2 * g.level;
+const tier = (l: number) =>
+  cfg.leveling.tiers.find((t) => l <= t[0]) ?? cfg.leveling.tiers.at(-1)!;
+export const xpNeed = (l: number) => tier(l)[1];
+export const limit = (g: Game) =>
+  player.initial + player.perLevel * (g.level - 1);
 export const interval = (g: Game) =>
-  Math.max(30, 60 - Math.floor(g.level / 10));
+  Math.max(
+    player.minimum,
+    player.recovery - Math.floor(g.level / player.speedStep),
+  );
 export const cap = (a: Item) =>
   a.c >= 40 ? 5 : a.p ? odds.length : a.rare ? 5 : 15;
 export const code = (a: Item) =>
@@ -110,54 +96,24 @@ export const same = (a: Item, b: Item) =>
   a.c === b.c && a.l === b.l && a.p === b.p && !!a.rare === !!b.rare;
 export const weight = (o: Item[]) =>
   o.reduce((s, a) => s + 2 ** (a.l - 1) * (a.rare ? 3 : 1), 0);
-const r = (c: number, l = 1) => item(c, l, false, 0, true),
-  m = item;
-export const ends = [0, 3, 7, 11, 15, 20];
+export const ends = facilities.ends;
 export const titles =
   "修好胡蘿蔔門架 修補地面 掛上魔魔胡胡招牌 擦亮青蘋果票窗 組裝售票台 固定蘋果屋頂 印出第一張票 架設香蕉電塔 串接燈泡 加固機房 啟動香蕉哥發電站 清掃鴨梨廣場 彩繪梨花步道 準備噴泉票券 點亮鴨梨噴泉 加固雙門柱 裝飾櫻桃拱門 擦亮櫻桃燈罩 試亮星燈 MOJO開園典禮".split(
     " ",
   );
-export const story = [
-  [m(0, 2)],
-  [m(1, 2), m(1, 2), m(0, 3)],
-  [m(0, 4), r(0)],
-  [m(2, 2)],
-  [m(2, 3), m(0, 2)],
-  [m(1, 3), r(1)],
-  [m(0, 4), r(2)],
-  [m(0, 3), m(2, 3)],
-  [m(3, 3), r(3)],
-  [m(1, 4), m(0, 3)],
-  [m(3, 4), r(0, 2)],
-  [m(2, 4), r(2)],
-  [m(1, 4), r(1, 2)],
-  [m(4, 4), r(4)],
-  [m(3, 5), r(3, 2)],
-  [m(1, 5), m(0, 4)],
-  [r(1, 3), m(4, 3)],
-  [m(2, 5), r(2, 2)],
-  [m(3, 5), r(3, 3)],
-  [m(4, 5), r(4, 3), m(0, 5)],
-];
+export const story = orders.story.map((o) =>
+  o.map(([c, l, r]) => item(c, l, false, 0, !!r)),
+);
 export const rideChain = (k: number) => 5 + Math.floor(k / 3);
 rides.forEach(([theme, ride], k) => {
-  const c = rideChain(k),
-    l = 3 + Math.floor(k / 6);
   jobs.push(theme + ride);
-  cost.push(150 + 10 * k);
+
   titles.push(
     "鋪設" + ride + "基座",
     "安裝" + ride + "座艙",
     "佈置" + theme + "燈飾",
     ride + "試營運",
   );
-  story.push(
-    [m(c, l), m(1, 3)],
-    [m(0, 4), r(c, 1)],
-    [m(3, 3), m(c, l + 1)],
-    [r(c, 2), m(4, 3), m(c, l)],
-  );
-  ends.push(story.length);
 });
 export function unlock(g: Game) {
   const c = rideChain(g.stage - 5);
@@ -172,21 +128,9 @@ export function mission(stage: number, main: number) {
   return main < ends[stage + 1] ? story[main] : [];
 }
 export function start(now = Date.now(), seed = 123) {
-  const cells = Array<Item | null>(size).fill(null);
-  buried.forEach(
-    (i, j) =>
-      (cells[i] = item(
-        j % 2,
-        [8, 10, 12, 12][j] || 1 + ((j - 4) % 3),
-        false,
-        oldBuried[j] + 1,
-      )),
+  const cells = cfg.board.initial.map((a) =>
+    a ? item(a[0], a[1], !!a[2], a[3]) : null,
   );
-  [37, 38, 43, 44, 51, 52].forEach(
-    (i, j) => (cells[remap(i)] = item(Math.floor(j / 2), 1, false, i + 1)),
-  );
-  cells[47] = item(0, 1, true, 48);
-  cells[remap(49)] = item(1, 1, true, 50);
   return {
     v: 4,
     gems: 0,
@@ -205,11 +149,15 @@ export function start(now = Date.now(), seed = 123) {
       bonus(seed / 4294967296),
       bonus(((Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296),
     ],
-    stamina: 100,
+    stamina: player.initial,
+    misses: Array<number>(12).fill(0),
+    multiplier: 1,
+    giftGems: 0,
+    legacyLegs: 0,
     unlimited: false,
     elapsed: 0,
     legacyFame: 0,
-    capacity: 8,
+    capacity: cfg.inventory.size,
     known: cells
       .filter((_, i) => !need(i))
       .filter(Boolean)
@@ -220,7 +168,7 @@ export function start(now = Date.now(), seed = 123) {
     sideDone: 0,
     kitCredits: 0,
     stage: 0,
-    coins: 200,
+    coins: economy.coins,
 
     levelRewards: 0,
     xp: 0,
@@ -234,7 +182,9 @@ export function start(now = Date.now(), seed = 123) {
     intro: 0,
     motion: true,
     sound: true,
-    volume: 50,
+    volume: cfg.audio.effects,
+    music: true,
+    musicVolume: cfg.audio.music,
     tap: true,
   };
 }
@@ -254,7 +204,7 @@ export const rate = (g: Game) =>
   g.stage < 2
     ? 0
     : Math.round(
-        ([12, 18, 26][g.booth - 1] +
+        (economy.rates[g.booth - 1] +
           [0, 6, 14][Math.max(0, Math.min(2, g.stage - 3))]) *
           (1 + Math.min(0.5, facilityBonus(g) / 100)),
       );
@@ -268,7 +218,7 @@ export function settle(g: Game, time: number) {
     g.elapsed = g.stamina === limit(g) ? 0 : total % ms;
   } else g.elapsed = 0;
   if (rate(g)) {
-    const dt = Math.min(28800 - g.seconds, (now - g.last) / 1000);
+    const dt = Math.min(economy.maxSeconds - g.seconds, (now - g.last) / 1000);
     g.seconds += dt;
     g.earned += (dt * rate(g)) / 3600;
   }
@@ -296,33 +246,23 @@ export function produce(g: Game, i: number) {
     open = g.cells.flatMap((v, j) => (!v && !locked(g, j) ? [j] : []));
   if (!a?.p || locked(g, i)) return "無法產出";
   if (!open.length) return "棋盤已滿，請收進背包";
-  if (a.c < 40 && !g.unlimited && !g.stamina) return "雞腿不足";
+  const mode = activeMode(g),
+    paid = !g.unlimited || !cfg.features.unlimited;
+  if (a.c < 40 && paid && g.stamina < mode[3]) return "雞腿不足";
   const j = open[Math.floor(random(g) * open.length)];
   if (a.c >= 40) {
-    const roll = random(g) * 100,
-      l = a.l - 1;
-    g.cells[j] = item(
-      a.c + 2,
-      roll < 100 - 5 * l ? 1 : roll < 100 - Math.max(0, l - 1) ? 2 : 3,
-      false,
-      ++g.seq,
-    );
+    if (!a.drops) prepareBox(g, a, a.uses! / charges[a.l - 1]);
+    const n = a.drops!.pop()!;
+    g.cells[j] = item(a.c + 2, n, false, ++g.seq);
+    g.cells[j]!.faceValue = (a.denominations ?? values)[n - 1];
     discover(g, g.cells[j]!);
     a.uses = a.uses! - 1;
     if (a.uses === 0) g.cells[i] = null;
     return j;
   }
-  if (!g.unlimited) g.stamina--;
-  const [chance, one, two] = odds[a.l - 1],
-    rare = random(g) * 100 < chance,
-    roll = random(g) * 100;
-  const b = item(
-    a.c,
-    roll < one ? 1 : roll < one + two ? 2 : 3,
-    false,
-    ++g.seq,
-    rare,
-  );
+  if (paid) g.stamina -= mode[3];
+  const b = rollDrop(g, a, mode);
+  b.id = ++g.seq;
   g.cells[j] = b;
   discover(g, b);
   return j;
@@ -334,10 +274,7 @@ export function move(g: Game, i: number, j: number) {
   if (b && same(a, b)) {
     if (a.l >= cap(a)) return "最高階";
     const n = item(a.c, a.l + 1, a.p, ++g.seq, a.rare);
-    if (a.uses && b.uses)
-      n.uses = Math.floor(
-        ((a.uses + b.uses) * charges[a.l]) / (2 * charges[a.l - 1]),
-      );
+    if (a.uses && b.uses) prepareBox(g, n, (fraction(a) + fraction(b)) / 2);
     if (locked(g, j)) g.opened.push(j);
     g.cells[i] = null;
     g.cells[j] = n;
@@ -360,24 +297,16 @@ export function match(g: Game, o: Item[]) {
 }
 export function advance(g: Game) {
   if (++g.xp >= xpNeed(g.level)) {
+    g.gems += tier(g.level)[2];
+    g.stamina += cfg.leveling.stamina;
     g.level++;
     g.xp = 0;
-    g.levelRewards++;
+
     g.elapsed = Math.min(g.elapsed, interval(g) * 1000 - 1);
   }
 }
-export const levelGift = { stamina: 20, gems: 5 };
-export function claimLevelRewards(g: Game) {
-  const n = g.levelRewards;
-  if (!n || g.page !== 0) return false;
-  g.levelRewards = 0;
-  g.stamina += n * levelGift.stamina;
-  g.gems += n * levelGift.gems;
-  if (g.stamina >= limit(g)) g.elapsed = 0;
-  return true;
-}
 function bonus(n: number) {
-  return n < 0.05 ? 41 : n < 0.15 ? 40 : 0;
+  return n < orders.battery ? 41 : n < orders.battery + orders.chest ? 40 : 0;
 }
 export function prizes(g: Game, i: number) {
   return i === 2
@@ -389,7 +318,7 @@ export function prizes(g: Game, i: number) {
 export function redeem(g: Game, i: number) {
   const a = g.cells[i];
   if (!a || a.c < 42 || locked(g, i)) return 0;
-  const n = values[a.l - 1];
+  const n = a.faceValue ?? values[a.l - 1];
   if (a.c === 42) g.coins += n;
   else {
     g.stamina += n;
@@ -408,13 +337,13 @@ export function next(g: Game) {
       1 + Math.floor(random(g) * Math.min(3, 2 + g.stage)),
     );
   const o = [draw()];
-  if (o[0].l === 1 || random(g) < 0.45) o.push(draw());
+  if (o[0].l === 1 || random(g) < orders.extra) o.push(draw());
   if (
     g.stage > 0 &&
     !g.orders.some((q, i) => i !== 2 && q.some((a) => a.rare)) &&
-    random(g) < 0.15
+    random(g) < orders.rare
   )
-    o[0] = r(o[0].c, 1 + Math.floor(random(g) * 2));
+    o[0] = item(o[0].c, 1 + Math.floor(random(g) * 2), false, 0, true);
   return o;
 }
 // Slot 2 is always the scripted mission. Bonus indices omit that slot.
@@ -443,8 +372,9 @@ export function submit(g: Game, i: number, expected = g.orders[i]) {
   g.cells = g.cells.map((a) => (a && ids.includes(a.id) ? null : a));
   g.bag = g.bag.filter((a) => !ids.includes(a.id));
   const w = weight(o);
-  g.coins += 10 + 5 * w;
+  g.coins += orders.base + orders.unit * w;
   for (const a of prizes(g, i)) {
+    prepareBox(g, a);
     discover(g, a);
     a.id = ++g.seq;
     const j = free(g);
@@ -453,21 +383,25 @@ export function submit(g: Game, i: number, expected = g.orders[i]) {
   }
   g.done++;
   if (i === 2) {
-    g.gems += ends.includes(g.main + 1) ? 5 : 2;
+    g.gems += ends.includes(g.main + 1) ? orders.finalGems : orders.gems;
     g.main++;
   } else g.bonuses[i > 2 ? i - 1 : i] = bonus(random(g));
   const choices = Array.from({ length: 14 }, (_, k) => k + 1).filter(
     (n) => !g.faces.includes(n),
   );
   g.faces[i] = choices[Math.floor(random(g) * choices.length)];
-  if (i !== 2 && ++g.sideDone % 4 === 0) g.kitCredits++;
+  if (i !== 2 && ++g.sideDone % orders.kitEvery === 0) g.kitCredits++;
   g.orders[i] = i === 2 ? mission(g.stage, g.main) : next(g);
   return true;
 }
 export function facilityKit(stage: number) {
-  if (stage >= jobs.length || stage % 2) return null;
+  if (stage >= jobs.length || stage % facilities.giftEvery) return null;
   const c = stage < 5 ? [0, 2, 3, 4, 1][stage] : rideChain(stage - 5);
-  return item(c, stage < 8 ? 1 : stage < 17 ? 2 : 3, true);
+  return item(
+    c,
+    1 + facilities.giftSteps.filter((n) => stage >= n).length,
+    true,
+  );
 }
 function giveKit(g: Game, a: Item) {
   a.id = ++g.seq;
@@ -571,7 +505,7 @@ export function rewards(g: Game) {
           0,
           id[4] === "R",
         );
-    add("book:" + id, "圖鑑 · " + nameOf(a), 1);
+    add("book:" + id, "圖鑑 · " + nameOf(a), cfg.achievements.book);
   }
   for (const [id, count] of Object.entries(g.merged)) {
     const a = id.startsWith("bonus")
@@ -583,16 +517,13 @@ export function rewards(g: Game) {
           0,
           id[4] === "R",
         );
-    for (const t of [1, 50, 100])
+    for (const [t, gems] of cfg.achievements.merge)
       if (count >= t)
-        add(
-          id + ":" + t,
-          nameOf(a) + " · 合成 " + t + " 次",
-          t === 1 ? 1 : t === 50 ? 5 : 10,
-        );
+        add(id + ":" + t, nameOf(a) + " · 合成 " + t + " 次", gems);
   }
-  for (const t of [5, 10, 25, 50, 100, 200, 500, 1000])
-    if (g.done >= t) add("orders:" + t, "累計交付 " + t + " 張訂單", 5);
+  for (const t of cfg.achievements.orders)
+    if (g.done >= t)
+      add("orders:" + t, "累計交付 " + t + " 張訂單", cfg.achievements.reward);
   return out;
 }
 export function claim(g: Game, key?: string) {
@@ -612,22 +543,152 @@ export function claim(g: Game, key?: string) {
   return list.reduce((n, a) => n + a.n, 0);
 }
 export function spend(g: Game, fast: boolean) {
-  const n = fast ? 3 : 20;
+  const n = fast ? economy.fastPrice : economy.refillPrice;
   if (
     g.gems < n ||
     (fast
-      ? g.stage < 2 || g.seconds >= 28800
+      ? g.stage < 2 || g.seconds >= economy.maxSeconds
       : g.unlimited || g.stamina >= limit(g))
   )
     return false;
   g.gems -= n;
   if (fast) {
-    const dt = Math.min(3600, 28800 - g.seconds);
+    const dt = Math.min(economy.fastSeconds, economy.maxSeconds - g.seconds);
     g.seconds += dt;
     g.earned += (rate(g) * dt) / 3600;
   } else {
-    g.stamina += 100;
+    g.stamina += economy.refill;
     g.elapsed = 0;
   }
   return true;
 }
+export const modes = (g: Game) =>
+  cfg.multipliers.modes.filter(
+    ([n, on, min]) =>
+      on && g.stage >= Number(min) && (n === 1 || cfg.features.boost),
+  ) as number[][];
+export function activeMode(g: Game) {
+  const enabled = modes(g);
+  return enabled.find((m) => m[0] === g.multiplier) ?? enabled[0];
+}
+export function rollDrop(g: Game, a: Item, mode = activeMode(g)) {
+  const [chance, ...normal] = odds[a.l - 1];
+  const [one, two] = mode[0] === 1 ? normal : cfg.multipliers.boost[a.l - 1];
+  const pity =
+    g.stage < generators.earlyStages ? generators.earlyPity : generators.pity;
+  const rare = random(g) * 100 < chance || g.misses[a.c] + 1 >= pity;
+  g.misses[a.c] = rare ? 0 : g.misses[a.c] + 1;
+  const roll = random(g) * 100;
+  return item(
+    a.c,
+    Math.min(
+      rare ? 5 : 15,
+      mode[4] + (roll < one ? 0 : roll < one + two ? 1 : 2),
+    ),
+    false,
+    0,
+    rare,
+  );
+}
+export function fraction(a: Item) {
+  return a.drops && a.full
+    ? a.drops.reduce((n, l) => n + (a.denominations ?? values)[l - 1], 0) /
+        a.full
+    : a.uses! / charges[a.l - 1];
+}
+export function prepareBox(g: Game, a: Item, portion = 1) {
+  const table = a.c === 40 ? cfg.chests : cfg.batteries;
+  const [min, max] = table.ranges[a.l - 1],
+    weights = table.weights[a.l - 1];
+  a.full = min + Math.floor(random(g) * (max - min + 1));
+  let left = Math.max(1, Math.round(a.full * portion));
+  a.denominations = [...values];
+  a.drops = [];
+  while (left > 0) {
+    const sum = weights.reduce((n, w, i) => (values[i] <= left ? n + w : n), 0);
+    let roll = random(g) * sum;
+    const i = weights.findIndex((w, i) => values[i] <= left && (roll -= w) < 0);
+    if (i < 0) throw Error("寶箱權重無法兌現");
+    left -= values[i];
+    a.drops.push(i + 1);
+  }
+  a.uses = a.drops.length;
+}
+function checkConfig() {
+  const must = (ok: boolean, key: string) => {
+    if (!ok) throw Error("game-config.json 設定錯誤：" + key);
+  };
+  const weights = (r: number[]) =>
+    r.length === 3 &&
+    r.every((n) => n >= 0) &&
+    Math.abs(r.reduce((x, y) => x + y, 0) - 100) < 1e-6;
+  must(
+    odds.length === 9 &&
+      odds.every(([p, ...r]) => p >= 0 && p <= 100 && weights(r)) &&
+      cfg.multipliers.boost.length === 9 &&
+      cfg.multipliers.boost.every(weights),
+    "odds",
+  );
+  must(
+    values[0] === 1 &&
+      values.length === 5 &&
+      values.every((n) => Number.isInteger(n) && n > 0),
+    "values",
+  );
+  for (const t of [cfg.chests, cfg.batteries])
+    must(
+      t.ranges.length === 5 &&
+        t.ranges.every(
+          ([a, b], i) =>
+            Number.isInteger(a) &&
+            Number.isInteger(b) &&
+            a >= 1 &&
+            b >= a &&
+            b <= 10000 &&
+            t.weights[i].length === 5 &&
+            t.weights[i][0] > 0 &&
+            t.weights[i].every((w) => w >= 0),
+        ),
+      "箱子總額與權重",
+    );
+  must(
+    cfg.multipliers.modes[0].slice(0, 3).join() === "1,true,0" &&
+      cfg.multipliers.modes.every(
+        ([m, on, s, c, l]) =>
+          typeof on === "boolean" &&
+          [m, c, l].every((x) => Number.isInteger(x) && Number(x) > 0) &&
+          Number(s) >= 0,
+      ),
+    "modes",
+  );
+  must(
+    cfg.leveling.tiers.every(
+      ([l, x, n]) => l > 0 && Number.isInteger(x) && x >= 1 && n >= 0,
+    ) &&
+      player.minimum > 0 &&
+      player.speedStep > 0 &&
+      orders.kitEvery > 0,
+    "等級",
+  );
+  must(
+    ends.length === jobs.length + 1 &&
+      ends.at(-1) === story.length &&
+      cost.length === jobs.length &&
+      story.every(
+        (o) =>
+          o.length > 0 &&
+          o.length <= 3 &&
+          o.every((a) => a.c >= 0 && a.c < 12 && a.l >= 1 && a.l <= cap(a)),
+      ),
+    "主線",
+  );
+  must(
+    cfg.board.initial.length === size &&
+      orders.battery + orders.chest <= 1 &&
+      [orders.rare, orders.extra, orders.chest, orders.battery].every(
+        (p) => p >= 0 && p <= 1,
+      ),
+    "棋盤及訂單",
+  );
+}
+checkConfig();

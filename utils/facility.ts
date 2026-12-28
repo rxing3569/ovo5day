@@ -16,7 +16,5 @@ export function portrait(k: number): string | undefined {
   );
 }
 export function building(k: number, state: number) {
-  if (k === 0) return "welcome-gate";
-  const index = k === 1 ? 2 : k === 2 ? 1 : k;
-  return "site" + index + "-" + (k <= 2 ? Math.max(2, state) : state);
+  return "ride-"+k+"-"+state
 }

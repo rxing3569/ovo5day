@@ -109,7 +109,7 @@ test("主線通關到開園", () => {
       assert.equal(g.earned, 96);
     }
   }
-  assert.equal(g.level, 3);
+  assert.equal(g.level, 5);
   assert.equal(g.xp, 1);
   assert.equal(g.stage, 5);
   assert.equal(
@@ -198,6 +198,7 @@ test("每階十萬次抽樣", () => {
     let rare = 0;
     const counts = [0, 0, 0];
     for (let i = 0; i < 100000; i++) {
+      g.misses[0] = 0;
       const j = produce(g, 47) as number;
       const a = g.cells[j]!;
       rare += Number(a.rare);
@@ -223,9 +224,8 @@ test("體力離線恢復、餘秒、升級和速度上限", () => {
   assert.equal(g.stamina, 1);
   assert.equal(g.elapsed, 1);
   advance(g);
-  advance(g);
   assert.equal(limit(g), 102);
-  assert.equal(g.stamina, 1);
+  assert.equal(g.stamina, 51);
   g.level = 10;
   assert.equal(interval(g), 59);
   g.level = 310;
@@ -243,7 +243,7 @@ test("零體力可產能量球，合成保留剩餘比例", () => {
   assert.equal(redeem(g, j), 1);
   assert.equal(g.stamina, 1);
   move(g, 35, 36);
-  assert.equal(g.cells[36]?.uses, 5);
+  assert(g.cells[36]?.drops?.length);
   assert(valid(g));
   g.cells[35] = item(42, 5, false, ++g.seq);
   assert.equal(redeem(g, 35), 32);
@@ -261,8 +261,8 @@ test("v2 合併收納並按主線回推等級", () => {
   g.orders[2] = [];
   const n = migrate(g);
   assert(valid(n));
-  assert.equal(n.level, 2);
-  assert.equal(n.stamina, 102);
+  assert.equal(n.level, 3);
+  assert.equal(n.stamina, 152);
   assert.equal(n.bag.length, 1);
   assert.equal(popularity(n), 6);
 });
@@ -288,7 +288,7 @@ test("MOJO 園區全關卡、圖鑑與成就防重領", async () => {
     assert(valid(g));
   }
   assert.equal(g.main, ends.at(-1));
-  assert.equal(g.gems, 21 * 11 + 55);
+  assert.equal(g.gems, 21 * 11 + 55 + 10 * 5 + 3 * 8);
   assert(claim(g) > 0);
   assert.equal(claim(g), 0);
   g.stamina = 0;
@@ -332,12 +332,13 @@ test("生成器開放一般訂單，收納或重讀不會刪除或重複開單",
   const battery = free(g);
   g.cells[battery] = box(41, 1);
   g.cells[battery]!.id = ++g.seq;
-  assert.equal(typeof produce(g, battery), "number");
-  assert.equal(claim(g, "book:bonus43-1"), 1);
+  const drop = produce(g, battery) as number;
+  const id = "book:bonus43-" + g.cells[drop]!.l;
+  assert.equal(claim(g, id), 1);
   const saved = migrate(JSON.parse(JSON.stringify(g)));
   assert(valid(saved));
   assert.equal(saved.orders.length, 4);
-  assert.equal(claim(saved, "book:bonus43-1"), 0);
+  assert.equal(claim(saved, id), 0);
 });
 test("圖鑑批領獨立於成就，20 寶石完整補充 100 體力", async () => {
   const { claim, spend } = await import("../utils/star");
@@ -355,24 +356,25 @@ test("圖鑑批領獨立於成就，20 寶石完整補充 100 體力", async () 
   assert(valid(g));
 });
 test("地圖修復才累積 EXP，獎勵跨存檔只領一次", async () => {
-  const { claimLevelRewards } = await import("../utils/star");
   const g = start();
   for (let stage = 0; stage < 2; stage++) {
     while (g.orders[2].length) {
       for (const a of g.orders[2]) g.bag.push({ ...a, id: ++g.seq });
       assert(submit(g, 2));
-      assert.equal(g.xp, stage);
+      assert.equal(g.xp, 0);
     }
     g.page = 0;
+    const before = g.gems;
     assert(repair(g));
+    assert.equal(g.gems, before + 5);
   }
   const s = migrate(g);
-  assert.equal(s.level, 2);
-  assert.equal(s.levelRewards, 1);
-  assert(claimLevelRewards(s));
-  assert.equal(s.stamina, g.stamina + 20);
-  assert.equal(s.gems, g.gems + 5);
-  assert(!claimLevelRewards(migrate(s)));
+  assert.equal(s.level, 3);
+  assert.equal(s.levelRewards, 0);
+
+  assert.equal(s.stamina, g.stamina);
+  assert.equal(s.gems, g.gems);
+  assert.equal(migrate(s).gems, s.gems);
 });
 test("空白障礙格重新放入物品不再上鎖", () => {
   const g = start();
@@ -422,4 +424,59 @@ test("測試模式生成不耗體力，零體力仍可生成", () => {
   assert(migrate(g).unlimited);
   g.unlimited = false;
   assert.equal(produce(g, 47), "雞腿不足");
+});
+test("雙倍成本、保底、寶箱隔離與舊檔待領", async () => {
+  const { activeMode, prepareBox } = await import("../utils/star");
+  const g = start();
+  g.multiplier = 2;
+  assert.equal(activeMode(g)[0], 1);
+  g.stage = 5;
+  g.stamina = 1;
+  assert.equal(produce(g, 47), "雞腿不足");
+  g.stamina = 2;
+  g.misses[0] = 11;
+  const j = produce(g, 47) as number;
+  assert(g.cells[j]?.rare && g.cells[j]!.l >= 2);
+  assert.equal(g.misses[0], 0);
+  assert.equal(g.stamina, 0);
+  g.cells[j] = box(40, 3, ++g.seq);
+  prepareBox(g, g.cells[j]!);
+  assert.equal(typeof produce(g, j), "number");
+  const old = start();
+  old.level = 2;
+  old.levelRewards = 1;
+  old.page = 0;
+  const saved = migrate(
+    JSON.parse(
+      JSON.stringify(old, (k, v) =>
+        ["legacyLegs", "giftGems", "misses", "multiplier"].includes(k)
+          ? undefined
+          : v,
+      ),
+    ),
+  );
+  assert(valid(saved));
+  assert.equal(migrate(saved).gems, 5);
+  assert.equal(saved.stamina, 120);
+  assert.equal(saved.gems, 5);
+});
+test("寶箱開到一半重讀，剩餘掉落與總值不變", async () => {
+  const { prepareBox } = await import("../utils/star");
+  for (const c of [40, 41]) {
+    const g = start();
+    const a = box(c, 5, ++g.seq);
+    g.cells[47] = a;
+    prepareBox(g, a);
+    const first = produce(g, 47) as number;
+    let total = g.cells[first]!.faceValue!;
+    const saved = migrate(JSON.parse(JSON.stringify(g)));
+    assert(valid(saved));
+    assert.deepEqual(saved.cells[47]?.drops, a.drops);
+    while (saved.cells[47]) {
+      const j = produce(saved, 47) as number;
+      total += saved.cells[j]!.faceValue!;
+      saved.cells[j] = null;
+    }
+    assert.equal(total, a.full);
+  }
 });

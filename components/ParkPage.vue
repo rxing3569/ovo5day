@@ -3,8 +3,10 @@ import { portrait, building } from "~/utils/facility";
 import {
   start,
   syncOrders,
-  levelGift,
-  claimLevelRewards,
+  cfg,
+  activeMode,
+  modes,
+  cap,
   rewards,
   claim,
   spend,
@@ -77,9 +79,17 @@ const g = ref(start()),
   msg = ref(""),
   loaded = ref(false),
   readonlyTab = ref(false),
-  chain = ref(0),
   flash = ref(-1),
   dialog = ref("");
+import { useParkAudio } from "~/utils/parkAudio";
+const audio = useParkAudio(g, readonlyTab, assetRoot + "park-town.m4a");
+const mode = computed(() => activeMode(g.value));
+function changeMode() {
+  const choices = modes(g.value);
+  g.value.multiplier =
+    choices[(choices.indexOf(mode.value) + 1) % choices.length][0];
+  save();
+}
 const picked = computed(() => g.value.cells[sel.value]);
 const abu = portrait(0);
 const xpToast = ref<{
@@ -111,12 +121,6 @@ function showProgress(before: number, previous: number) {
     up ? 2300 : 1700,
   );
 }
-const tips = [
-  "魔魔胡胡大門 · 合成兩支螺絲起子",
-  "點「完成」交付扳手。",
-  "完成主線訂單，修復樂園入口。",
-  "回合成頁點工具箱，產出新工具。",
-];
 const lines = [
   "門架少了一把扳手。把兩支螺絲起子拖在一起，就能幫我修好它！",
   "魔魔胡胡的大門打開了！下一站是青蘋果售票亭。",
@@ -182,8 +186,14 @@ async function buy(fast: boolean) {
   if (
     !(await ask(
       fast
-        ? "花 3 顆寶石加速售票亭 1 小時？最多累積 8 小時。"
-        : "花 20 顆寶石補充 100 支雞腿？超過上限的雞腿會保留。",
+        ? "花 " +
+            cfg.economy.fastPrice +
+            " 顆寶石加速售票亭 1 小時？最多累積 8 小時。"
+        : "花 " +
+            cfg.economy.refillPrice +
+            " 顆寶石補充 " +
+            cfg.economy.refill +
+            " 支雞腿？超過上限的雞腿會保留。",
     ))
   )
     return;
@@ -202,8 +212,9 @@ const progress = computed(() => {
         "／" +
         total +
         " · 一般訂單 " +
-        (g.value.sideDone % 4) +
-        "/4";
+        (g.value.sideDone % cfg.orders.kitEvery) +
+        "/" +
+        cfg.orders.kitEvery;
 });
 const slots = computed(() => Array.from({ length: size }, (_, i) => i));
 let clock: number,
@@ -225,16 +236,15 @@ function save() {
   g.value.rev++;
   if (!store(g.value)) tell("儲存失敗，請匯出備份");
 }
-function commit(t = "", i = -1, n = 520) {
+function commit(t = "", i = -1, n = 520, merged = false) {
   syncOrders(g.value);
-  if (t.startsWith("合成成功") || t.startsWith("交付成功"))
-    placeBlocks(g.value);
-  if (t.startsWith("合成成功")) resetHint();
+  if (merged || t.startsWith("交付成功")) placeBlocks(g.value);
+  if (merged) resetHint();
   else hint.value = [];
   undo.value = null;
   flash.value = i;
-  save();
   tell(t);
+  save();
   if (g.value.sound && g.value.volume && window.AudioContext) {
     ctx ??= new AudioContext();
     const o = ctx.createOscillator(),
@@ -307,6 +317,8 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => {
   clearTimeout(xpTimer);
+  audio.stop();
+  clearTimeout(buildTimer);
   cancel();
   visibility();
   clearTimeout(waitHint);
@@ -335,7 +347,7 @@ function page(p: number) {
   modal.value = "";
   save();
 }
-const category = ref(0);
+
 const target = ref<Item>();
 function locate(a: Item) {
   target.value = a;
@@ -353,10 +365,31 @@ function find() {
   flash.value = i;
   tell(nameOf(s.cells[i]!));
 }
-function book(c: number) {
-  category.value = picked.value?.p && picked.value.c === c ? 2 : 0;
-  chain.value = c;
-  modal.value = "合成鏈";
+const detailName = (a: Item) =>
+  a.p && a.c < 12 ? chains[a.c].name : nameOf(a);
+const preview = ref<Item>();
+const origin = ref("");
+function book(a: Item) {
+  preview.value = a;
+  origin.value = code(a);
+  modal.value = "物品圖鑑";
+}
+const series = computed(() => {
+  const a = preview.value!;
+  return Array.from({ length: cap(a) }, (_, i) => ({ ...a, l: i + 1 }));
+});
+const relations = computed(() => {
+  const a = preview.value!;
+  if (!a.p) return [item(a.c >= 42 ? a.c - 2 : a.c, 1, true)];
+  if (a.c >= 40) return [item(a.c + 2, 1)];
+  return [item(a.c, 1), item(a.c, 1, false, 0, true)];
+});
+const readyMap = computed(
+  () => g.value.stage < jobs.length && !g.value.orders[2].length,
+);
+function toMap() {
+  folded.value = false;
+  page(0);
 }
 function pack() {
   modal.value = "背包";
@@ -422,7 +455,7 @@ async function sell() {
     s.orders[2].some((b) => same(a, b))
   )
     return tell("任務物品與合成器受保護");
-  const n = Math.max(1, Math.floor(weight([a]) / 2));
+  const n = Math.max(1, Math.floor(weight([a]) / cfg.economy.sellDivisor));
   if (!(await ask("出售" + nameOf(a) + "，獲得 " + n + " 金幣？"))) return;
   s.cells[i] = null;
   s.coins += n;
@@ -462,7 +495,7 @@ function down(e: PointerEvent, i: number) {
       pick(i);
     } else {
       sel.value = g.value.cells[i] ? i : -1;
-      tell(g.value.cells[i]?.p ? "拖曳到背包即可收納" : "");
+      tell("");
     }
   }, 460);
 }
@@ -516,13 +549,13 @@ function pick(j: number, from = -1) {
     if (r === "移動" || r === "合成成功") {
       if (r === "合成成功" && s.intro === 1 && code(s.cells[j]!) === "G01_I02")
         s.intro = 2;
-      commit(r + " · " + nameOf(s.cells[j]!), j, 850);
+      commit("", j, 850, r === "合成成功");
       if (r === "移動") {
         until = Infinity;
         undo.value = () => {
           s.cells[i] = a;
           s.cells[j] = b;
-          commit("已撤銷");
+          commit();
         };
       }
     } else tell(r);
@@ -539,6 +572,7 @@ function pick(j: number, from = -1) {
   }
   sel.value = b ? j : -1;
   if (b && b.c >= 42) {
+    if (i !== j) return;
     const dest = document.querySelector(b.c === 42 ? "header span" : ".energy");
     const source = document.querySelector('[data-cell="' + j + '"] img');
     if (dest && source) sendPaper(source, dest, 0);
@@ -548,17 +582,19 @@ function pick(j: number, from = -1) {
     return;
   }
   if (b?.p) {
+    if (i !== j) return;
+    const base = b.c < 40 ? mode.value[4] : 1;
     const r = produce(s, j);
     if (r === "雞腿不足") modal.value = "雞腿";
     else if (typeof r === "string") tell(r);
     else {
-      if (b.c >= 40) sel.value = -1;
+      if (!s.cells[j]) sel.value = -1;
       if (s.intro === 4) s.intro = 5;
       commit("", -1, 390);
       fly(j, r);
       const drop = s.cells[r]!;
-      if (drop.l === 2 || drop.l === 3) {
-        lucky.value.add(drop.id);
+      if (drop.l > base) {
+        lucky.value.set(drop.id, drop.l - base);
         setTimeout(() => lucky.value.delete(drop.id), s.motion ? 1460 : 1100);
       }
       if (s.cells[r]?.rare) tell("✦ 稀有 · " + nameOf(s.cells[r]!));
@@ -680,7 +716,7 @@ function order(i: number, expected: Item[]) {
         ? s.orders[2].length
           ? "主線任務完成"
           : "任務完成，回地圖修復並結算 EXP"
-        : s.sideDone % 4 === 0
+        : s.sideDone % cfg.orders.kitEvery === 0
           ? "交付成功 · 到地圖自選生成器"
           : "交付成功",
       -1,
@@ -706,13 +742,29 @@ async function fix() {
   )
     return;
   tick();
+  const gemsBefore = s.gems;
   const before = s.level,
     previous = s.xp;
   if (!repair(s)) return tell("完成訂單取得更多金幣");
   if (s.intro === 3) s.intro = 4;
   commit("修復完成", -1, 1100);
-  talk(s.stage);
+  earned.value = s.gems - gemsBefore;
   afterRepair = { before, previous };
+  if (s.motion && cfg.features.repair) {
+    buildingStage.value = s.stage - 1;
+    audio.build(cfg.animations.repair);
+    buildTimer = setTimeout(endBuild, cfg.animations.repair);
+  } else talk(s.stage);
+}
+const earned = ref(0);
+const buildingStage = ref(-1);
+let buildTimer: ReturnType<typeof setTimeout>;
+function endBuild() {
+  audio.stop();
+  clearTimeout(buildTimer);
+  if (buildingStage.value < 0) return;
+  buildingStage.value = -1;
+  talk(g.value.stage);
 }
 let afterRepair: { before: number; previous: number } | undefined;
 function finishRepair(before: number, previous: number) {
@@ -720,6 +772,11 @@ function finishRepair(before: number, previous: number) {
   showProgress(before, previous);
   if (s.level > before && s.motion)
     nextTick(() => {
+      for (const cls of ["energy", "gem"]) {
+        const src = document.querySelector(".xp-toast .reward-" + cls),
+          dst = document.querySelector("header ." + cls);
+        if (src && dst) sendPaper(src, dst, 360);
+      }
       const badge = document.querySelector("header .rank");
       if (!badge) return;
       for (let n = 0; n < 7; n++) {
@@ -759,15 +816,6 @@ function takeKit(a: Item) {
       (g.value.bag.at(-1)?.id === g.value.seq ? "（背包）" : "（棋盤）"),
   );
 }
-function collectLevel() {
-  if (!claimLevelRewards(g.value)) return;
-  commit("已領取升級獎勵");
-  for (const el of document.querySelectorAll("header .energy,header .gem"))
-    if (g.value.motion)
-      el.animate([{ scale: 1 }, { scale: 1.15 }, { scale: 1 }], {
-        duration: 450,
-      });
-}
 function collect() {
   tick();
   const s = g.value,
@@ -782,7 +830,7 @@ function collect() {
 async function upgrade() {
   tick();
   const s = g.value,
-    n = [0, 80, 150][s.booth];
+    n = cfg.economy.upgrade[s.booth];
   if (n && s.coins < n) return ask("還差 " + (n - s.coins) + " 金幣。", false);
   if (n && s.coins >= n && (await ask("確認升級售票亭？"))) {
     s.coins -= n;
@@ -813,6 +861,7 @@ const switches = [
   ["motion", "動畫"],
   ["tap", "點選移動"],
   ["sound", "音效"],
+  ["music", "背景音樂"],
 ] as const;
 async function restore(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
@@ -901,11 +950,11 @@ function resetHint() {
         hint.value = pairs[Math.floor(Math.random() * pairs.length)];
     }
     clearHint = window.setTimeout(resetHint, 1050);
-  }, 7000);
+  }, cfg.animations.hint);
 }
 watch([modal, asking, () => g.value.page, readonlyTab], resetHint);
 const folded = ref(false);
-const lucky = ref(new Set<number>());
+const lucky = ref(new Map<number, number>());
 const landing = ref(new Set<number>());
 function fly(source: number, dest: number) {
   if (!g.value.motion) return;
@@ -940,7 +989,10 @@ function fly(source: number, dest: number) {
           ")",
       };
     });
-    const anim = el.animate(frames, { duration: 360, easing: "ease-in-out" });
+    const anim = el.animate(frames, {
+      duration: cfg.animations.fly,
+      easing: "ease-in-out",
+    });
     anim.onfinish = anim.oncancel = () => landing.value.delete(id);
   });
 }
@@ -960,7 +1012,7 @@ function fly(source: number, dest: number) {
       class="shell"
       :class="{ still: !g.motion, explore: g.page === 0 }"
     >
-      <header>
+      <header :inert="buildingStage >= 0">
         <button
           class="rank"
           :key="g.level"
@@ -1004,11 +1056,19 @@ function fly(source: number, dest: number) {
               }"
             />
           </div>
-          <small>{{
-            xpToast.up
-              ? "EXP +1　雞腿上限 +2"
-              : "EXP　" + xpToast.to + " / " + xpToast.total
-          }}</small>
+          <small v-if="xpToast.up"
+            >EXP +1　<img
+              class="reward-energy"
+              :src="assetRoot + 'paper/bonus43-1.svg'"
+              alt="雞腿"
+            />
+            +{{ cfg.leveling.stamina }}　<img
+              class="reward-gem"
+              :src="art('gem')"
+              alt="寶石"
+            />
+            +{{ earned }}</small
+          ><small v-else>EXP　{{ xpToast.to }} / {{ xpToast.total }}</small>
         </div>
       </div>
       <div v-if="g.page === 1" class="merge">
@@ -1043,10 +1103,15 @@ function fly(source: number, dest: number) {
               </button>
             </div>
             <div class="prizes">
-              <img :src="art('coins')" alt="金幣" />{{ 10 + 5 * weight(o) }}
-              <template v-if="i === 2"
+              <img :src="art('coins')" alt="金幣" />{{
+                cfg.orders.base + cfg.orders.unit * weight(o)
+              }}
+              <span class="guest-space"></span
+              ><template v-if="i === 2"
                 ><img :src="art('gem')" alt="寶石" />{{
-                  ends.includes(g.main + 1) ? 5 : 2
+                  ends.includes(g.main + 1)
+                    ? cfg.orders.finalGems
+                    : cfg.orders.gems
                 }}</template
               >
               <ParkIcon v-for="a in prizes(g, i)" :key="a.c" :piece="a" />
@@ -1056,29 +1121,33 @@ function fly(source: number, dest: number) {
             </button>
           </article>
         </div>
-        <div
-          class="status"
-          :class="{ notice: msg, debug: !!devComplete }"
-          aria-live="polite"
-        >
+        <div class="mission-strip">
           <button
-            v-if="devComplete && g.stage < jobs.length"
+            v-if="devComplete && g.orders[2].length"
             class="skip-main"
-            @click="g.orders[2].length ? devComplete() : page(0)"
+            @click="devComplete"
           >
-            {{
-              g.orders[2].length ? "DEV 一鍵通關" : "前往修復"
-            }}</button><span>
-            {{
-              msg ||
-              tips[g.intro - 1] ||
-              (g.stage < jobs.length
-                ? g.orders[2].length
-                  ? "任務 " + (g.main + 1) + " · " + titles[g.main]
-                  : jobs[g.stage] + "　◉ " + cost[g.stage]
-                : "全部設施已開放")
-            }}</span
+            DEV 一鍵通關
+          </button>
+          <template v-if="g.stage < jobs.length"
+            ><span>{{ jobs[g.stage] }}</span>
+            <button v-if="readyMap" class="repair-link" @click="toMap">
+              ✓ 主線完成 · 前往修復
+            </button>
+            <template v-else
+              ><progress
+                :value="g.main - ends[g.stage]"
+                :max="ends[g.stage + 1] - ends[g.stage]"
+              ></progress
+              >主線 {{ g.main - ends[g.stage] }}／{{
+                ends[g.stage + 1] - ends[g.stage]
+              }}</template
+            ></template
           >
+          <template v-else>全園已開放</template>
+        </div>
+        <div v-if="msg" class="park-tip" :key="msg" role="status">
+          {{ msg }}
         </div>
         <div class="grid">
           <button
@@ -1115,8 +1184,8 @@ function fly(source: number, dest: number) {
                 v-if="lucky.has(g.cells[i]!.id)"
                 :key="'drop' + g.cells[i]!.id"
                 class="drop-grade"
-                :class="{ great: g.cells[i]!.l === 3 }"
-                >{{ g.cells[i]!.l === 2 ? "Good" : "Great" }}</b
+                :class="{ great: lucky.get(g.cells[i]!.id) === 2 }"
+                >{{ lucky.get(g.cells[i]!.id) === 1 ? "Good" : "Great" }}</b
               >
               <ParkIcon :key="g.cells[i]!.id" :piece="g.cells[i]!" /><img
                 v-if="g.cells[i]!.p"
@@ -1147,29 +1216,38 @@ function fly(source: number, dest: number) {
             <img class="game-art" :src="art('bag')" alt="" />
           </button>
           <template v-if="picked"
-            ><button
-              v-if="picked.c >= 40"
-              @click="
-                ask(
-                  nameOf(picked) +
-                    (picked.p
-                      ? ' · 剩餘 ' + picked.uses + ' 次'
-                      : ' · 可領 ' + values[picked.l - 1]),
-                  false,
-                )
-              "
+            ><div class="item-detail">
+              <button aria-label="查看物品圖鑑" @click="book(picked)">ⓘ</button>
+              <strong>{{ detailName(picked) }} </strong>
+              <small
+                >Lv.{{ picked.l }}／{{ cap(picked) }}
+                <b v-if="picked.l === cap(picked)">MAX 已達最高等級</b></small
+              >
+              <small>{{
+                picked.p
+                  ? (picked.c >= 40
+                      ? "剩餘 " + picked.uses + " 次"
+                      : "稀有 " + odds[picked.l - 1][0] + "%") + " · 再點生成"
+                  : picked.c >= 42
+                    ? "再點領取 " + (picked.faceValue ?? values[picked.l - 1])
+                    : picked.l === cap(picked)
+                      ? "訂單交付"
+                      : picked.rare
+                        ? "稀有素材 · 同階合成"
+                        : "同階合成"
+              }}</small>
+            </div>
+            <button
+              class="boost-btn"
+              v-if="picked.p && picked.c < 12 && modes(g).length > 1"
+              @click="changeMode"
+              :class="{ boosted: mode[0] > 1 }"
+              aria-label="切換生成倍率"
             >
-              {{ nameOf(picked) }} {{ picked.uses }}</button
-            ><button v-else @click="book(picked.c)">
-              {{ nameOf(picked)
-              }}<small
-                >{{
-                  picked.p
-                    ? "稀有 " + odds[picked.l - 1][0] + "% · 詳情"
-                    : chains[picked.c].name
-                }}
-                ›</small
-              ></button
+              ×{{ mode[0]
+              }}<small>{{
+                g.unlimited ? "免費" : mode[3] + "雞腿"
+              }}</small></button
             ><button v-if="!picked.p && picked.c < 40" @click="sell">
               出售
             </button></template
@@ -1185,7 +1263,12 @@ function fly(source: number, dest: number) {
                 {{ g.orders[2].length ? "DEV 一鍵通關" : "前往修復" }}</button
               ><span>點擊物品查看詳情</span></template
             ></template
-          ><button class="round" aria-label="樂園" @click="page(0)">
+          ><button
+            class="round"
+            aria-label="樂園"
+            :class="{ promptMap: readyMap }"
+            @click="toMap"
+          >
             <img class="game-art" :src="art('map')" alt="" />
           </button>
         </div>
@@ -1198,7 +1281,8 @@ function fly(source: number, dest: number) {
       </div>
       <div v-else-if="g.page === 0" class="parkview">
         <ParkAtlas
-          :key="g.stage"
+          :key="buildingStage >= 0 ? buildingStage : g.stage"
+          :building-stage="buildingStage"
           :booth="g.booth"
           :visitors="
             g.stage < 2 ? 0 : Math.min(12, 2 + Math.floor(popularity(g) / 3))
@@ -1210,20 +1294,10 @@ function fly(source: number, dest: number) {
           @repair="folded = false"
           @income="modal = '售票亭'"
         />
-        <button
-          v-if="g.levelRewards && !xpToast"
-          class="level-gift"
-          @click="collectLevel"
-        >
-          領取升級獎勵
-          <img :src="assetRoot + 'paper/bonus43-1.svg'" alt="雞腿" />×{{
-            levelGift.stamina * g.levelRewards
-          }}
-          <img :src="art('gem')" alt="寶石" />×{{
-            levelGift.gems * g.levelRewards
-          }}
+        <button v-if="buildingStage >= 0" class="skip-build" @click="endBuild">
+          略過動畫 ›
         </button>
-        <article :class="{ folded }">
+        <article v-show="buildingStage < 0" :class="{ folded }">
           <button
             class="fold"
             :aria-label="folded ? '顯示任務' : '收合任務'"
@@ -1280,7 +1354,14 @@ function fly(source: number, dest: number) {
                 :key="k"
                 :piece="a"
                 :class="{ have: match(g, g.orders[2])[k] }"
-              /><b>◆ {{ ends.includes(g.main + 1) ? 5 : 2 }}</b>
+              /><b
+                >◆
+                {{
+                  ends.includes(g.main + 1)
+                    ? cfg.orders.finalGems
+                    : cfg.orders.gems
+                }}</b
+              >
             </div>
             <div v-else-if="g.stage < jobs.length" class="materials">
               <Coins />{{ cost[g.stage].toLocaleString("en-US") }}　修復後 EXP
@@ -1325,7 +1406,7 @@ function fly(source: number, dest: number) {
         @achievements="modal = '寶石與成就'"
         @story="modal = '故事'"
       />
-      <nav v-if="g.page !== 1">
+      <nav v-if="g.page !== 1 && buildingStage < 0">
         <button
           class="round"
           :aria-label="g.page === 0 ? '收藏' : '樂園'"
@@ -1356,7 +1437,10 @@ function fly(source: number, dest: number) {
         >
           <h2>{{ !g.intro ? "MOJO FAMILY 樂園" : modal }}</h2>
           <template v-if="modal === '自選生成器'"
-            ><p>每完成 4 張一般訂單可選一台，棋盤滿時放入背包。</p>
+            ><p>
+              每完成
+              {{ cfg.orders.kitEvery }} 張一般訂單可選一台，棋盤滿時放入背包。
+            </p>
             <div class="kit-list">
               <button v-for="a in kitOptions(g)" :key="a.c" @click="takeKit(a)">
                 <ParkIcon :piece="a" />{{ nameOf(a) }}
@@ -1372,7 +1456,7 @@ function fly(source: number, dest: number) {
               {{ 2 ** (target.l - 1) }} 件一階素材合成。
             </p>
             <button @click="find">定位物品或合成器</button
-            ><button @click="book(target.c)">查看系列</button></template
+            ><button @click="book(target)">查看系列</button></template
           >
           <p v-if="!g.intro">
             嗨，我是阿蔔！魔魔胡胡在大門口等你！一起修好胡蘿蔔門架，再去青蘋果售票亭印出第一張門票。
@@ -1381,6 +1465,16 @@ function fly(source: number, dest: number) {
             ><img class="abu" :src="abu" alt="" />
             <h3>阿蔔</h3>
             <p>{{ dialog }}</p>
+            <p
+              v-if="
+                afterRepair &&
+                cfg.multipliers.modes.some(
+                  (m) => m[1] && m[2] === g.stage && m[0] === 2,
+                )
+              "
+            >
+              已解鎖 ×2！選取生成器後，在棋盤下方切換倍率。
+            </p>
             <button v-if="!g.intro" @click="close(true)">
               略過教學
             </button></template
@@ -1429,71 +1523,79 @@ function fly(source: number, dest: number) {
               </div>
             </div>
           </template>
-          <template v-if="modal === '合成鏈'"
-            ><h3>{{ chains[chain].name }}</h3>
-            <button
-              v-for="(label, k) in ['普通素材', '稀有素材', '合成器']"
-              :key="k"
-              :class="{ active: category === k }"
-              @click="category = k"
-            >
-              {{ label }}
-            </button>
-            <div class="row wrap">
-              <div v-for="n in [15, 5, 9][category]" :key="n">
-                <ParkIcon
-                  :piece="item(chain, n, category === 2, 0, category === 1)"
-                  :class="{
-                    unknown: !g.known.includes(
-                      code(item(chain, n, category === 2, 0, category === 1)),
-                    ),
-                  }"
-                />
-                <small>{{
-                  nameOf(item(chain, n, category === 2, 0, category === 1))
-                }}</small>
-              </div>
-            </div>
-            <small
-              >生成器 Lv.1～9 稀有機率
-              {{ odds.map((a) => a[0] + "%").join(" → ") }}</small
-            >
-            <p>
-              <template v-if="category === 2"
-                ><div v-for="(o, k) in odds" :key="k">
-                  Lv.{{ k + 1 }}　Good {{ o[2] }}%　Great {{ o[3] }}%
-                </div></template
+          <template v-if="modal === '物品圖鑑' && preview">
+            <h3>
+              {{ detailName(preview) }} · Lv.{{ preview.l }}／{{ cap(preview) }}
+              {{ preview.l === cap(preview) ? "MAX 已達最高等級" : "" }}
+            </h3>
+            <div class="lineage">
+              <button
+                v-for="a in series"
+                :key="code(a)"
+                :class="{ here: code(a) === code(preview) }"
+                @click="preview = a"
               >
-              兩件同階合一件。{{
-                [
-                  "開局取得",
-                  "開局取得",
-                  ...jobs.slice(0, 3).map((name) => name + "完成後"),
-                  ...Array.from(
-                    { length: 7 },
-                    (_, k) => jobs[4 + k * 3] + "完成後",
-                  ),
-                ][chain]
-              }}可取得合成器。
-            </p></template
-          >
+                <ParkIcon :piece="a" />{{ a.l
+                }}<b v-if="!g.known.includes(code(a))">?</b
+                ><em v-if="origin === code(a)">★</em>
+              </button>
+            </div>
+            <p>{{ preview.p ? "可產出" : "來源" }}</p>
+            <button
+              v-for="a in relations"
+              :key="code(a)"
+              class="related"
+              @click="preview = a"
+            >
+              <ParkIcon :piece="a" />{{ nameOf(a) }} ⓘ
+            </button>
+            <p v-if="preview.p && preview.c < 12">
+              稀有 {{ odds[preview.l - 1][0] }}% · Good
+              {{
+                (mode[0] === 1
+                  ? odds[preview.l - 1].slice(1)
+                  : cfg.multipliers.boost[preview.l - 1])[1]
+              }}% · Great
+              {{
+                (mode[0] === 1
+                  ? odds[preview.l - 1].slice(1)
+                  : cfg.multipliers.boost[preview.l - 1])[2]
+              }}%
+            </p>
+          </template>
           <template v-if="modal === '寶石與成就'">
             <p>持有 {{ g.gems }} 顆寶石</p>
             <button
-              :disabled="g.unlimited || g.gems < 20 || g.stamina >= limit(g)"
+              :disabled="
+                g.unlimited ||
+                g.gems < cfg.economy.refillPrice ||
+                g.stamina >= limit(g)
+              "
               @click="buy(false)"
             >
-              20 ◆ 補充 100 支雞腿
+              {{ cfg.economy.refillPrice }} ◆ 補充
+              {{ cfg.economy.refill }} 支雞腿
             </button>
             <button
-              :disabled="g.gems < 3 || g.stage < 2 || g.seconds >= 28800"
+              :disabled="
+                g.gems < cfg.economy.fastPrice ||
+                g.stage < 2 ||
+                g.seconds >= cfg.economy.maxSeconds
+              "
               @click="buy(true)"
             >
-              3 ◆ 售票亭加速 1 小時
+              {{ cfg.economy.fastPrice }} ◆ 售票亭加速 1 小時
             </button>
             <button @click="page(2)">前往圖鑑領取寶石</button>
-            <p>主線每關 +2，設施最後一關 +5。圖鑑每件 +1。</p>
-            <p>已交付 {{ g.done }} 張訂單 · 同道具合成 1、50、100 次可領獎</p>
+            <p>
+              主線每關 +{{ cfg.orders.gems }}，設施最後一關 +{{
+                cfg.orders.finalGems
+              }}。圖鑑每件 +{{ cfg.achievements.book }}。
+            </p>
+            <p>
+              已交付 {{ g.done }} 張訂單 · 同道具合成
+              {{ cfg.achievements.merge.map((a) => a[0]).join("、") }} 次可領獎
+            </p>
             <button
               class="primary"
               :disabled="!unclaimed.length"
@@ -1539,13 +1641,29 @@ function fly(source: number, dest: number) {
               </p>
               <button
                 class="primary"
-                :disabled="g.unlimited || g.gems < 20 || g.stamina >= limit(g)"
+                :disabled="
+                  g.unlimited ||
+                  g.gems < cfg.economy.refillPrice ||
+                  g.stamina >= limit(g)
+                "
                 @click="buy(false)"
               >
-                20 寶石換 100 支雞腿
+                {{ cfg.economy.refillPrice }} 寶石換
+                {{ cfg.economy.refill }} 支雞腿
               </button>
-              <p v-if="g.gems < 20">還差 {{ 20 - g.gems }} 顆寶石</p>
-              完成主線可獲得電池，點擊電池產出雞腿，再點擊棋盤上的雞腿即可領取。</template
+              <button
+                v-if="mode[0] > 1"
+                @click="
+                  g.multiplier = 1;
+                  close();
+                "
+              >
+                切回單倍
+              </button>
+              <p v-if="g.gems < cfg.economy.refillPrice">
+                還差 {{ cfg.economy.refillPrice - g.gems }} 顆寶石
+              </p>
+              完成主線可獲得電池，選取電池後再點一次產出雞腿，再連點同一格雞腿兩次即可領取。</template
             ></template
           >
           <template v-if="modal === '故事'"
@@ -1562,9 +1680,9 @@ function fly(source: number, dest: number) {
             >
               <Coins />領取 {{ payout(g).toLocaleString("en-US") }}</button
             ><button class="booth-action" v-if="g.booth < 3" @click="upgrade">
-              <ArrowUpCircle /> 升級 ◉ {{ [0, 80, 150][g.booth] }}
+              <ArrowUpCircle /> 升級 ◉ {{ cfg.economy.upgrade[g.booth] }}
             </button>
-            <p>最多累積八小時</p></template
+            <p>最多累積 {{ cfg.economy.maxSeconds / 3600 }} 小時</p></template
           >
           <template v-if="modal === '園長'"
             ><p>
@@ -1573,14 +1691,16 @@ function fly(source: number, dest: number) {
             完成 {{ g.done }} 張訂單
 
             <p>
-              下級雞腿上限 {{ limit(g) + 2 }} · 目前每 {{ interval(g) }} 秒恢復
-              1 點
+              下級雞腿上限 {{ limit(g) + cfg.player.perLevel }} · 目前每
+              {{ interval(g) }} 秒恢復 1 點
             </p></template
           >
           <div v-if="modal === '設定'" class="preferences">
             <div class="prefs-panel">
               <button
-                v-for="[key, title] in switches"
+                v-for="[key, title] in switches.filter(
+                  ([k]) => k !== 'unlimited' || cfg.features.unlimited,
+                )"
                 :key="key"
                 type="button"
                 role="switch"
@@ -1598,7 +1718,12 @@ function fly(source: number, dest: number) {
                 />{{ title }}<i aria-hidden="true"></i>
               </button>
               <label
-                >音量<input
+                >背景音樂音量<input
+                  type="range"
+                  v-model.number="g.musicVolume"
+                  @change="save" /></label
+              ><label
+                >音效音量<input
                   type="range"
                   v-model.number="g.volume"
                   aria-label="音量"

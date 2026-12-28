@@ -503,7 +503,7 @@ dialog button {
         320px,
         calc(
           (
-              100dvh - 255px - env(safe-area-inset-top) -
+              100dvh - 288px - env(safe-area-inset-top) -
                 env(safe-area-inset-bottom)
             ) *
             0.77778 + 12px
@@ -1427,30 +1427,7 @@ dialog .abu {
     transform: translateY(-12px);
   }
 }
-.parkview .level-gift {
-  width: max-content;
-  max-width: 96%;
-  font-size: 15px;
-  position: absolute;
-  top: calc(63px + env(safe-area-inset-top));
-  left: 50%;
-  translate: -50% 0;
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-  font-weight: 800;
-  padding: 6px 14px;
-  border: 3px solid white;
-  background: #ffdd8a;
-  color: #704324;
-  border-radius: 23px;
-  box-shadow: 0 4px 0 #bc8142;
-}
-.level-gift img {
-  width: 26px;
-}
+
 .kit-preview {
   display: flex;
   justify-content: center;
@@ -1582,4 +1559,327 @@ nav .kit-get {
 }
 .preferences small {
   color: #756857;
+}
+.merge .info .boost-btn {
+  padding: 2px 8px;
+  font-weight: 900;
+  background: #e3eee0;
+  color: #315146;
+  border: 2px solid white;
+}
+.boost-btn small {
+  display: block;
+  font-size: 12px;
+}
+.merge .info .boosted {
+  background: #ffdb71;
+  color: #8d421f;
+}
+.parkview .skip-build {
+  position: absolute;
+  bottom: 10%;
+  z-index: 45;
+  background: #fffaf0;
+  padding-inline: 20px;
+}
+
+.orders .prizes {
+  border: 0;
+}
+.orders article > div:first-child {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  grid-area: auto;
+}
+.mission-strip {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin: 1px 9px 5px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #36655b;
+  white-space: nowrap;
+}
+.mission-strip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mission-strip progress {
+  width: 14%;
+  height: 12px;
+  accent-color: #429c82;
+  flex: none;
+}
+.mission-strip button {
+  padding: 5px 8px;
+  background: #307869;
+  color: white;
+  min-height: 28px;
+  flex: none;
+  font-size: 14px;
+}
+.park-tip {
+  position: absolute;
+  z-index: 20;
+  top: 36%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90%;
+  background: #324944ec;
+  color: white;
+  border-radius: 18px;
+  padding: 7px 12px;
+  pointer-events: none;
+}
+.shell:not(.still) .promptMap {
+  animation: nudgeMap 1.4s infinite;
+}
+@keyframes nudgeMap {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.merge .info {
+  padding-block: 2px;
+}
+.item-detail {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  padding-left: 34px;
+  text-align: center;
+  line-height: 1.15;
+}
+.item-detail strong,
+.item-detail small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.item-detail small {
+  font-size: 13px;
+}
+.item-detail b {
+  color: #975310;
+}
+.merge .info .item-detail button {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  background: transparent;
+  font-size: 28px;
+  color: #337e74;
+  min-height: 44px;
+  padding: 0;
+}
+.veil .lineage {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  margin: 10px 0;
+}
+.veil .lineage button {
+  background: #f9ebd7;
+  color: #774d30;
+  padding: 3px;
+  margin: 0;
+  position: relative;
+  font-weight: bold;
+  display: grid;
+  justify-items: center;
+}
+.veil .lineage .here {
+  background: #c8efde;
+  box-shadow: inset 0 0 0 3px #41877a;
+}
+.lineage .sticker,
+.related .sticker {
+  display: block;
+  width: min(12vw, 6.8dvh, 58px);
+  margin: auto;
+}
+.lineage b,
+.lineage em {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: #9064ae;
+  color: white;
+  border-radius: 50%;
+  width: 19px;
+  font-style: normal;
+}
+.lineage em {
+  left: 0;
+  background: #37806c;
+}
+.lineage button:not(:nth-child(4n)):not(:last-child):after {
+  content: "›";
+  position: absolute;
+  right: -6px;
+  top: 30%;
+}
+.xp-toast small img {
+  width: 21px;
+  height: 21px;
+  vertical-align: middle;
+}
+@media (max-height: 820px) {
+  .shell .orders {
+    padding: 46px 6px 4px;
+  }
+  .orders article {
+    grid-template-areas: "prize" "items";
+    height: 78px;
+  }
+  .shell .orders .guest {
+    position: absolute;
+    bottom: 96%;
+    left: 50%;
+    translate: -50% 0;
+    width: 49px;
+    height: 49px;
+  }
+}
+@media (max-height: 690px) {
+  .shell .orders {
+    padding-top: 31px;
+  }
+  .shell .orders .guest {
+    width: 34px;
+    height: 34px;
+  }
+  .orders article {
+    height: 74px;
+  }
+}
+@media (max-height: 610px) {
+  .shell .orders {
+    padding-block: 0 2px;
+  }
+  .shell .orders .guest {
+    width: 35px;
+    height: 35px;
+    bottom: 55%;
+    left: 16px;
+  }
+  .orders .prizes {
+    padding-left: 31px;
+  }
+  .orders article {
+    height: 74px;
+  }
+  .merge .mission-strip {
+    position: absolute;
+    bottom: 0;
+    right: 2px;
+    z-index: 3;
+    margin: 0;
+    height: 17px;
+    font-size: 11px;
+    pointer-events: none;
+  }
+  .mission-strip span,
+  .mission-strip progress,
+  .mission-strip .skip-main {
+    display: none;
+  }
+  .mission-strip .repair-link {
+    pointer-events: auto;
+    padding: 1px 4px;
+    font-size: 11px;
+    min-height: 17px;
+  }
+  .merge .info .round:last-child {
+    transform: translateY(-6px);
+  }
+}
+.park-tip {
+  animation: tipFade 2.5s both;
+}
+@keyframes tipFade {
+  0%,
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (max-height: 690px) {
+  .merge .info .round {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+  .merge .info {
+    padding: 0 4px;
+  }
+  .item-detail {
+    font-size: 14px;
+    line-height: 1.05;
+  }
+}
+@media (max-height: 610px) {
+  .merge .info .round:last-child {
+    width: 36px;
+    height: 36px;
+    flex-basis: 36px;
+    min-width: 36px;
+    margin-right: 6px;
+  }
+  .merge .mission-strip {
+    right: 1px;
+  }
+  .mission-strip .repair-link {
+    width: 55px;
+    font-size: 0;
+  }
+  .mission-strip .repair-link:after {
+    content: "去修復";
+    font-size: 12px;
+  }
+}
+.mission-strip progress {
+  appearance: none;
+  border: none;
+  background: #d6e4db;
+  border-radius: 10px;
+  overflow: hidden;
+  height: 8px;
+}
+.mission-strip progress::-webkit-progress-bar {
+  background: #d6e4db;
+}
+.mission-strip progress::-webkit-progress-value {
+  background: #35967c;
+  border-radius: 10px;
+}
+@media (max-height: 610px) {
+  .shell .orders .guest {
+    left: 50%;
+    bottom: 56%;
+  }
+  .shell .orders .prizes {
+    padding: 0;
+    display: grid;
+    grid-template-columns: 21px 40px 38px 21px 10px 21px 21px;
+    gap: 0;
+    justify-items: center;
+  }
+  .shell .orders .prizes .guest-space {
+    width: 38px;
+  }
+  .shell .orders article:not([data-order="2"]) .prizes {
+    grid-template-columns: 21px 40px 38px 61px;
+  }
+  .shell .orders article .prizes .sticker {
+    width: 20px;
+  }
 }

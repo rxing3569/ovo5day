@@ -9,6 +9,7 @@
     "preview": "nuxt preview --port 3005",
     "typecheck": "nuxt typecheck",
     "test": "tsx --test tests/*.test.ts",
+    "test:balance": "tsx scripts/park-balance.ts",
     "test:browser": "playwright test tests/park.spec.ts --output=.output/test-results"
   },
   "dependencies": {

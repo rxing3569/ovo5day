@@ -1,5 +1,10 @@
 import {
   start,
+  cfg,
+  charges,
+  fraction,
+  prepareBox,
+  activeMode,
   code,
   owned,
   syncOrders,
@@ -26,6 +31,12 @@ export function valid(g: Game) {
       a &&
       int(a.id) &&
       int(a.c) &&
+      (a.faceValue === undefined ||
+        (a.c >= 42 && int(a.faceValue) && a.faceValue > 0)) &&
+      (a.denominations === undefined ||
+        (Array.isArray(a.denominations) &&
+          a.denominations.length === 5 &&
+          a.denominations.every((n) => int(n) && n > 0))) &&
       (a.c < 12 ||
         (a.c >= 40 &&
           a.c <= 43 &&
@@ -34,7 +45,14 @@ export function valid(g: Game) {
           (!a.p ||
             (Number.isInteger(a.uses) &&
               a.uses! > 0 &&
-              a.uses! <= [3, 7, 15, 32, 68][a.l - 1])))) &&
+              (a.drops
+                ? Array.isArray(a.drops) &&
+                  a.drops.length === a.uses &&
+                  a.drops.every((l) => int(l) && l >= 1 && l <= 5) &&
+                  int(a.full!) &&
+                  a.full! > 0 &&
+                  fraction(a) <= 1
+                : a.uses! <= charges[a.l - 1]))))) &&
       int(a.l) &&
       a.l >= 1 &&
       a.l <= cap(a) &&
@@ -99,13 +117,18 @@ export function valid(g: Game) {
       ].every(int) &&
       g.main >= ends[g.stage] &&
       g.main <= (ends[g.stage + 1] ?? ends.at(-1)!) &&
-      JSON.stringify(g.orders[2].map((a) => [a.c, a.l, !!a.rare])) ===
-        JSON.stringify(
-          mission(g.stage, g.main).map((a) => [a.c, a.l, !!a.rare]),
-        ) &&
+      !!g.orders[2].length === !!mission(g.stage, g.main).length &&
       int(g.sideDone) &&
       int(g.kitCredits) &&
-      g.kitCredits <= Math.floor(g.sideDone / 4) &&
+      g.kitCredits <= g.sideDone &&
+      g.misses.length === 12 &&
+      g.misses.every(int) &&
+      int(g.multiplier) &&
+      typeof g.music === "boolean" &&
+      int(g.musicVolume) &&
+      g.musicVolume <= 100 &&
+      int(g.giftGems) &&
+      int(g.legacyLegs) &&
       int(g.levelRewards) &&
       g.levelRewards < g.level &&
       g.level >= 1 &&
@@ -120,9 +143,9 @@ export function valid(g: Game) {
       g.booth <= 3 &&
       g.page <= 2 &&
       g.skin < 3 &&
-      g.seconds <= 28800 &&
+      g.seconds <= cfg.economy.maxSeconds &&
       int(g.capacity) &&
-      g.capacity >= 8 &&
+      g.capacity >= 1 &&
       g.xp < xpNeed(g.level) &&
       g.elapsed < interval(g) * 1000 &&
       g.faces.length === g.orders.length &&
@@ -166,7 +189,13 @@ export function migrate(g: Game) {
     v.stamina = 100;
     v.elapsed = 0;
     v.legacyFame = v.done;
-    if (v.main <= 20) for (let i = 0; i < v.main; i++) advance(v);
+    if (v.main <= 20) {
+      v.level =
+        1 +
+        Math.floor(Math.min(v.main, 10) / 2) +
+        Math.floor(Math.max(0, v.main - 10) / 3);
+      v.xp = v.main <= 10 ? v.main % 2 : (v.main - 10) % 3;
+    }
     v.stamina = limit(v);
     v.levelRewards = 0;
     v.faces = [1, 2, 3];
@@ -189,11 +218,32 @@ export function migrate(g: Game) {
   }
   if (v.v === 4 && v.levelRewards === undefined) v.levelRewards = 0;
   if (v.v === 4) {
-    v.unlimited ??= false;
+    v.music ??= v.sound && v.volume > 0;
+    v.musicVolume ??= cfg.audio.music;
+    v.multiplier ??= 1;
+    v.multiplier = activeMode(v)[0];
+    v.misses ??= Array(12).fill(0);
+    v.giftGems ??= v.levelRewards * 5;
+    v.legacyLegs ??= v.levelRewards * 20;
+    if (Number.isSafeInteger(v.xp) && v.xp >= xpNeed(v.level) && v.xp < 100) {
+      const credit = v.xp;
+      v.xp = 0;
+      for (let i = 0; i < credit; i++) advance(v);
+    }
+    v.elapsed = Math.min(v.elapsed, interval(v) * 1000 - 1);
+    v.seconds = Math.min(v.seconds, cfg.economy.maxSeconds);
+    v.unlimited = cfg.features.unlimited && (v.unlimited ?? false);
     v.sideDone ??= 0;
     v.kitCredits ??= 0;
   }
   if (valid(v)) {
+    if (v.levelRewards) {
+      v.gems += v.giftGems;
+      v.stamina += v.legacyLegs;
+      v.levelRewards = v.giftGems = v.legacyLegs = 0;
+    }
+    for (const a of [...v.cells, ...v.bag])
+      if (a?.uses && !a.drops) prepareBox(v, a, fraction(a));
     // A missing obstacle cannot be merged. Keep its tile open after reuse.
     for (const i of [...buried, ...v.blocks])
       if (!v.cells[i] && !v.opened.includes(i)) v.opened.push(i);
